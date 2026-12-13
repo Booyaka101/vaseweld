@@ -55,6 +55,11 @@ def _is_relative_import(node: ast.stmt) -> bool:
     return isinstance(node, ast.ImportFrom) and node.level > 0
 
 
+def _format_alias(alias: ast.alias) -> str:
+    """Render an ast.alias preserving any ``as <name>`` binding."""
+    return f"{alias.name} as {alias.asname}" if alias.asname else alias.name
+
+
 def _strip_docstring(source: str) -> str:
     tree = ast.parse(source)
     if not tree.body or not isinstance(tree.body[0], ast.Expr):
@@ -102,12 +107,14 @@ def build(src: Path) -> str:
                 drop.update(range(node.lineno, node.end_lineno + 1))
                 continue
             if isinstance(node, ast.Import):
-                plain.update(f"import {a.name}" for a in node.names)
+                plain.update(f"import {_format_alias(a)}" for a in node.names)
             elif isinstance(node, ast.ImportFrom):
                 if _is_relative_import(node):
                     aliases += [f"{a.asname} = {a.name}" for a in node.names if a.asname]
                 elif node.module != "__future__":
-                    from_imports.setdefault(node.module, set()).update(a.name for a in node.names)
+                    from_imports.setdefault(node.module, set()).update(
+                        _format_alias(a) for a in node.names
+                    )
             else:
                 continue
             drop.update(range(node.lineno, node.end_lineno + 1))

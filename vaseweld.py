@@ -30,7 +30,7 @@ import zipfile
 import zlib
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, replace
-from html import escape
+from html import escape as escape_html
 from pathlib import Path
 from typing import Callable, NamedTuple
 

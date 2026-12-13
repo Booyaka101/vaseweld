@@ -35,6 +35,8 @@ jobs:
             --vase tests/fixtures/prusaslicer_vase_40mm.gcode \
             --at 12.4 -o out.gcode
           ./dist-exe/vaseweld.exe check out.gcode
+          ./dist-exe/vaseweld.exe preview out.gcode -o preview.html
+          test -s preview.html
       - uses: actions/upload-artifact@v4
         with:
           name: vaseweld-exe

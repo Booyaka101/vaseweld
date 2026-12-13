@@ -53,6 +53,8 @@ jobs:
             --vase tests/fixtures/prusaslicer_vase_40mm.gcode \
             --at 12.4 -o /tmp/out.gcode
           /tmp/clean/bin/vaseweld check /tmp/out.gcode
+          /tmp/clean/bin/vaseweld preview /tmp/out.gcode -o /tmp/preview.html
+          test -s /tmp/preview.html
       - uses: actions/upload-artifact@v4
         with:
           name: dist
