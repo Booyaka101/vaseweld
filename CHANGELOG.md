@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.1
+
+- Preserve `as <alias>` bindings for `import` and non-relative `from ... import`
+  statements in `tools/build_single_file.py` and regenerate `vaseweld.py`,
+  fixing `NameError: name 'escape_html' is not defined` in standalone
+  `vaseweld.py preview` and `vaseweld.exe preview`.
+- Add regression tests for single-file import aliases and standalone `preview`
+  execution, plus `preview` smoke checks in the CI package job and Windows
+  release workflow.
+
 ## 1.7.0
 
 - Add `check FILE --json` for machine-readable validation results, preserving
