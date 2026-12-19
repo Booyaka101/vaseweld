@@ -55,6 +55,8 @@ python vaseweld.py weld --help
 Or grab `vaseweld.exe` from the [releases page](https://github.com/Booyaka101/vaseweld/releases) if
 you would rather not have Python at all.
 
+Want a single zip with `vaseweld.exe`, sample `.3mf`/`.stl` test prints, and a slicer post-processing quick-start while supporting development? Grab the [VaseWeld Maker Pack on Gumroad](https://boschwave8.gumroad.com/l/vaseweld-maker-pack).
+
 ## Usage
 
 With PrusaSlicer 2.9.x on the machine, one command does the whole job. It slices your project
