@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import shutil
 import subprocess
 import zipfile
@@ -11,6 +13,7 @@ import vaseweld.slicer
 from vaseweld.parser import parse_file
 from vaseweld.preflight import MODEL_CONFIG
 from vaseweld.slicer import PRINT_CONFIG
+from vaseweld.threemf import ORCA_MODEL_CONFIG, ORCA_PROJECT_CONFIG, ORCA_SLICE_INFO
 
 ROOT = Path(__file__).parent.parent
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -205,3 +208,230 @@ def bambu_normal():
 @pytest.fixture(scope="session")
 def bambu_vase():
     return parse_file(fixture("bambustudio_vase_40mm.gcode"))
+
+
+_FAKE_THUMBNAIL = b"\x89PNG\r\n\x1a\nfake-thumbnail-payload"
+
+
+def _orca_model_xml(
+    objects: list[tuple[str, int, list[tuple[str, str, int]]]] | None = None,
+    plates: dict[int, list[str]] | None = None,
+) -> str:
+    if objects is None:
+        objects = [("1", 1, [("1", "normal_part", 1)])]
+    if plates is None:
+        plates = {1: [objects[0][0]]}
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>', "<config>"]
+    for obj_id, obj_ext, parts in objects:
+        lines.append(f'  <object id="{obj_id}">')
+        lines.append(f'    <metadata key="name" value="vase_{obj_id}.stl"/>')
+        lines.append(f'    <metadata key="extruder" value="{obj_ext}"/>')
+        for part_id, subtype, part_ext in parts:
+            lines.append(f'    <part id="{part_id}" subtype="{subtype}">')
+            lines.append(f'      <metadata key="name" value="part_{part_id}"/>')
+            if part_ext:
+                lines.append(f'      <metadata key="extruder" value="{part_ext}"/>')
+            lines.append("    </part>")
+        lines.append("  </object>")
+    for plate_id, obj_ids in sorted(plates.items()):
+        lines.append("  <plate>")
+        lines.append(f'    <metadata key="plater_id" value="{plate_id}"/>')
+        lines.append(f'    <metadata key="plater_name" value="Plate {plate_id}"/>')
+        for inst_idx, obj_id in enumerate(obj_ids):
+            lines.append("    <model_instance>")
+            lines.append(f'      <metadata key="object_id" value="{obj_id}"/>')
+            lines.append(f'      <metadata key="instance_id" value="{inst_idx}"/>')
+            lines.append(f'      <metadata key="identify_id" value="{plate_id * 100 + inst_idx}"/>')
+            lines.append("    </model_instance>")
+        lines.append("  </plate>")
+    lines.append("</config>\n")
+    return "\n".join(lines)
+
+
+def _slice_info_xml(plate_ids: list[int], *, metadata_style: bool = False) -> str:
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        "<config>",
+        "  <header>",
+        '    <header_item key="X-BBL-Client-Type" value="slicer"/>',
+        '    <header_item key="X-BBL-Client-Version" value="02.08.02.61"/>',
+        "  </header>",
+    ]
+    for plate_id in plate_ids:
+        lines.append("  <plate>")
+        lines.append(f'    <metadata key="index" value="{plate_id}"/>')
+        lines.append('    <metadata key="prediction" value="1800"/>')
+        lines.append('    <metadata key="weight" value="9.99"/>')
+        if metadata_style:
+            lines.append('    <metadata key="used_m" value="3.33"/>')
+            lines.append('    <metadata key="used_g" value="9.99"/>')
+        lines.append(
+            '    <filament id="1" tray_info_idx="GFA00" type="PLA" '
+            'color="#FFFFFF" used_m="3.33" used_g="9.99"/>'
+        )
+        lines.append("  </plate>")
+    lines.append("</config>\n")
+    return "\n".join(lines)
+
+
+def orca_project_3mf(
+    tmp_path: Path,
+    name: str,
+    *,
+    flavor: str = "orca",
+    settings: dict[str, object] | None = None,
+    objects: list[tuple[str, int, list[tuple[str, str, int]]]] | None = None,
+    plates: dict[int, list[str]] | None = None,
+) -> Path:
+    """Create a realistic OrcaSlicer or BambuStudio project .3mf."""
+    dest = tmp_path / name
+    app = "BambuStudio-02.08.02.61" if flavor == "bambu" else "OrcaSlicer 2.4.2"
+    model_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n'
+        f' <metadata name="Application">{app}</metadata>\n'
+        " <resources><object id=\"1\" type=\"model\"><mesh><vertices/>"
+        "<triangles/></mesh></object></resources>\n"
+        ' <build><item objectid="1" printable="1"/></build>\n'
+        "</model>\n"
+    )
+    default_settings: dict[str, object] = {
+        "from": "project",
+        "spiral_mode": "0",
+        "wall_loops": "2",
+        "top_shell_layers": "4",
+        "sparse_infill_density": "15%",
+        "enable_support": "0",
+        "detect_thin_wall": "0",
+        "layer_height": "0.2",
+        "printer_model": "Bambu Lab P1P" if flavor == "bambu" else "Creality Ender-3",
+    }
+    if settings:
+        default_settings.update(settings)
+
+    with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types/>')
+        archive.writestr("_rels/.rels", '<?xml version="1.0"?><Relationships/>')
+        archive.writestr("3D/3dmodel.model", model_xml)
+        archive.writestr(
+            ORCA_PROJECT_CONFIG, json.dumps(default_settings, indent=4, sort_keys=True) + "\n"
+        )
+        archive.writestr(ORCA_MODEL_CONFIG, _orca_model_xml(objects, plates))
+        archive.writestr("Metadata/plate_1.png", _FAKE_THUMBNAIL)
+    return dest
+
+
+def sliced_gcode_3mf(
+    tmp_path: Path,
+    name: str,
+    plate_gcodes: dict[int, Path | str],
+    *,
+    flavor: str = "orca",
+    settings: dict[str, object] | None = None,
+    slice_info: bool = True,
+    metadata_style: bool = False,
+    with_md5: bool = True,
+) -> Path:
+    """Create a realistic sliced OrcaSlicer/BambuStudio .gcode.3mf package."""
+    plates_map = {pid: ["1"] for pid in plate_gcodes}
+    dest = orca_project_3mf(tmp_path, name, flavor=flavor, settings=settings, plates=plates_map)
+    with zipfile.ZipFile(dest, "a", compression=zipfile.ZIP_DEFLATED) as archive:
+        for plate_id, src in sorted(plate_gcodes.items()):
+            raw = src.read_bytes() if isinstance(src, Path) else src.encode("utf-8")
+            archive.writestr(f"Metadata/plate_{plate_id}.gcode", raw)
+            if with_md5:
+                md5_hex = hashlib.md5(raw).hexdigest()
+                archive.writestr(f"Metadata/plate_{plate_id}.gcode.md5", md5_hex.encode("ascii"))
+        if slice_info:
+            archive.writestr(
+                ORCA_SLICE_INFO,
+                _slice_info_xml(sorted(plate_gcodes), metadata_style=metadata_style),
+            )
+    return dest
+
+
+class FakeOrcaBambuSlicer:
+    """Stands in for orca-slicer / bambu-studio: records argv & patched JSON, writes .gcode.3mf."""
+
+    def __init__(self, path: Path, *, flavor: str = "orca") -> None:
+        self.path = path
+        self.flavor = flavor
+        self.banner = (
+            "BambuStudio-02.08.02.61 : Usage: bambu-studio [ OPTIONS ] [ file.3mf ]"
+            if flavor == "bambu"
+            else "OrcaSlicer-2.4.2: Usage: orca-slicer [ OPTIONS ] [ file.3mf ]"
+        )
+        self.normal = (
+            "bambustudio_normal_40mm.gcode"
+            if flavor == "bambu"
+            else "orcaslicer_normal_40mm.gcode"
+        )
+        self.vase = (
+            "bambustudio_vase_40mm.gcode"
+            if flavor == "bambu"
+            else "orcaslicer_vase_40mm.gcode"
+        )
+        self.returncode = 0
+        self.stderr = ""
+        self.calls: list[list[str]] = []
+        self.patched_configs: list[dict[str, object]] = []
+
+    def _read_effective_config(self, argv: list[str]) -> dict[str, object]:
+        cfg: dict[str, object] = {}
+        source = Path(argv[-1])
+        if source.suffix.lower() == ".3mf" and source.is_file():
+            with zipfile.ZipFile(source) as archive:
+                if ORCA_PROJECT_CONFIG in archive.namelist():
+                    cfg.update(json.loads(archive.read(ORCA_PROJECT_CONFIG).decode("utf-8")))
+        if "--load-settings" in argv:
+            raw_list = argv[argv.index("--load-settings") + 1]
+            for piece in raw_list.split(";"):
+                p = Path(piece)
+                if p.is_file():
+                    cfg.update(json.loads(p.read_text(encoding="utf-8")))
+        return cfg
+
+    def __call__(self, argv, **kwargs):
+        argv = [str(part) for part in argv]
+        self.calls.append(argv)
+        if "--help" in argv:
+            out = f"{self.banner}\n" if self.banner else ""
+            return subprocess.CompletedProcess(argv, 0, out, "")
+
+        cfg = self._read_effective_config(argv)
+        self.patched_configs.append(cfg)
+        plate_num = int(argv[argv.index("--slice") + 1]) if "--slice" in argv else 1
+        out_path = Path(argv[argv.index("--export-3mf") + 1])
+        is_vase = str(cfg.get("spiral_mode", "0")) == "1"
+        chosen = self.vase if is_vase else self.normal
+        if chosen is not None and self.returncode == 0:
+            sliced_gcode_3mf(
+                out_path.parent,
+                out_path.name,
+                {plate_num: fixture(chosen)},
+                flavor=self.flavor,
+                settings=cfg,
+            )
+        return subprocess.CompletedProcess(argv, self.returncode, "", self.stderr)
+
+    @property
+    def slices(self) -> list[list[str]]:
+        return [argv for argv in self.calls if "--help" not in argv]
+
+
+@pytest.fixture
+def fake_orca_slicer(monkeypatch, tmp_path):
+    fake = FakeOrcaBambuSlicer(tmp_path / "bin" / "orca-slicer.exe", flavor="orca")
+    fake.path.parent.mkdir(parents=True, exist_ok=True)
+    fake.path.write_text("stand-in for orca-slicer\n", encoding="utf-8")
+    monkeypatch.setattr(vaseweld.slicer.subprocess, "run", fake)
+    return fake
+
+
+@pytest.fixture
+def fake_bambu_slicer(monkeypatch, tmp_path):
+    fake = FakeOrcaBambuSlicer(tmp_path / "bin" / "bambu-studio.exe", flavor="bambu")
+    fake.path.parent.mkdir(parents=True, exist_ok=True)
+    fake.path.write_text("stand-in for bambu-studio\n", encoding="utf-8")
+    monkeypatch.setattr(vaseweld.slicer.subprocess, "run", fake)
+    return fake

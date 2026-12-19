@@ -14,12 +14,14 @@ from __future__ import annotations
 
 import io
 import re
+import xml.etree.ElementTree as ET
 import zipfile
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
 from .compat import SINGLE_MATERIAL_MSG, SINGLE_OBJECT_MSG
+from .threemf import MAX_CONFIG_BYTES, ORCA_MODEL_CONFIG, ThreemfError, read_zip_member_bytes
 
 MODEL_CONFIG = "Metadata/Slic3r_PE_model.config"
 MODEL_FILE = "3D/3dmodel.model"
@@ -47,16 +49,127 @@ class Plate:
     instances: int
     extruders: frozenset[int]
     inspected: bool
+    plate_id: int | None = None
 
     def describe(self) -> str:
         if not self.inspected:
             return f"{self.path.name}: single mesh"
         noun = "object" if self.objects == 1 else "objects"
         copies = "" if self.instances == self.objects else f", {self.instances} instances"
-        return f"{self.path.name}: {self.objects} {noun}{copies}"
+        plate_note = f" (plate {self.plate_id})" if self.plate_id is not None else ""
+        return f"{self.path.name}: {self.objects} {noun}{copies}{plate_note}"
 
 
-def inspect_plate(path: Path) -> Plate:
+def _meta_map(element: ET.Element) -> dict[str, str]:
+    return {
+        meta.attrib["key"]: meta.attrib.get("value", "")
+        for meta in element.findall("metadata")
+        if "key" in meta.attrib
+    }
+
+
+def _parse_int(value: str | None, default: int = 0) -> int:
+    try:
+        return int(value or "")
+    except ValueError:
+        return default
+
+
+def _inspect_orca_model_config(
+    path: Path, config_xml: str, model_build: str, *, plate: int | None
+) -> Plate:
+    """Inspect OrcaSlicer / BambuStudio ``Metadata/model_settings.config``."""
+    try:
+        root = ET.fromstring(config_xml)
+    except ET.ParseError as exc:
+        raise PreflightError(
+            f"{path.name}: not a readable 3MF (malformed {ORCA_MODEL_CONFIG}: {exc})"
+        ) from exc
+
+    object_extruders: dict[str, set[int]] = {}
+    for obj in root.findall("object"):
+        obj_id = obj.get("id", "")
+        if not obj_id:
+            continue
+        default_ext = _parse_int(_meta_map(obj).get("extruder")) or 1
+        parts = obj.findall("part")
+        if not parts:
+            object_extruders[obj_id] = {default_ext}
+            continue
+        used: set[int] = set()
+        for part in parts:
+            subtype = part.get("subtype", "normal_part")
+            if subtype != "normal_part":
+                continue
+            ext = _parse_int(_meta_map(part).get("extruder")) or default_ext
+            used.add(ext)
+        object_extruders[obj_id] = used or {default_ext}
+
+    plates_xml = root.findall("plate")
+    if plates_xml:
+        by_plate: dict[int, list[str]] = {}
+        for idx, plate_elem in enumerate(plates_xml, start=1):
+            plater_id = _parse_int(_meta_map(plate_elem).get("plater_id"), default=idx)
+            obj_ids: list[str] = []
+            for inst in plate_elem.findall("model_instance"):
+                inst_meta = _meta_map(inst)
+                obj_id = inst_meta.get("object_id", "")
+                if obj_id:
+                    obj_ids.append(obj_id)
+            by_plate[plater_id] = obj_ids
+
+        if plate is not None:
+            if plate not in by_plate:
+                available = ", ".join(str(n) for n in sorted(by_plate))
+                raise PreflightError(
+                    f"{path.name}: plate {plate} not found (available plates: {available})"
+                )
+            chosen_plate = plate
+        else:
+            populated = sorted(pid for pid, items in by_plate.items() if items)
+            if len(populated) > 1:
+                listed = ", ".join(str(n) for n in populated)
+                raise PreflightError(
+                    f"{path.name} contains multiple plates ({listed}). "
+                    "Pass --plate N to choose one."
+                )
+            chosen_plate = populated[0] if populated else sorted(by_plate)[0]
+
+        selected_ids = by_plate[chosen_plate]
+        used_extruders: set[int] = set()
+        for obj_id in selected_ids:
+            used_extruders.update(object_extruders.get(obj_id, {1}))
+        return Plate(
+            path=path,
+            objects=len(set(selected_ids)),
+            instances=len(selected_ids),
+            extruders=frozenset(used_extruders),
+            inspected=True,
+            plate_id=chosen_plate,
+        )
+
+    live = _printable_items(model_build)
+    if live is None:
+        selected_ids = list(object_extruders)
+        objects = len(object_extruders) or 1
+        instances = objects
+    else:
+        selected_ids = live
+        instances = len(live)
+        objects = len(set(live)) if live else 0
+    used_extruders = set()
+    for obj_id in selected_ids:
+        used_extruders.update(object_extruders.get(obj_id, {1}))
+    return Plate(
+        path=path,
+        objects=objects,
+        instances=instances,
+        extruders=frozenset(used_extruders),
+        inspected=True,
+    )
+
+
+def inspect_plate(path: Path, *, plate: int | None = None) -> Plate:
     """Read object and material counts out of a 3MF. Other formats are single meshes."""
     if not path.exists():
         raise PreflightError(f"{path}: no such file")
@@ -68,7 +181,12 @@ def inspect_plate(path: Path) -> Plate:
     try:
         with zipfile.ZipFile(path) as archive:
             names = set(archive.namelist())
-            config = _read_member(archive, MODEL_CONFIG, names)
+            prusa_config = _read_member(archive, MODEL_CONFIG, names, path.name)
+            orca_config = (
+                ""
+                if prusa_config
+                else _read_member(archive, ORCA_MODEL_CONFIG, names, path.name)
+            )
             model = _read_build(archive, names)
     except (
         zipfile.BadZipFile,
@@ -77,13 +195,17 @@ def inspect_plate(path: Path) -> Plate:
         OSError,
         zlib.error,
         EOFError,
+        ThreemfError,
     ) as exc:
         raise PreflightError(
             f"{path.name}: not a readable 3MF ({exc}). "
-            "Re-save the project from PrusaSlicer, or pass the model file instead."
+            "Re-save the project from your slicer, or pass the model file instead."
         ) from exc
 
-    grouped = {objectid: int(n) for objectid, n in _OBJECT.findall(config)}
+    if not prusa_config and orca_config:
+        return _inspect_orca_model_config(path, orca_config, model, plate=plate)
+
+    grouped = {objectid: int(n) for objectid, n in _OBJECT.findall(prusa_config)}
     live = _printable_items(model)
     if live is None:
         objects = len(grouped) or 1
@@ -98,7 +220,7 @@ def inspect_plate(path: Path) -> Plate:
         path=path,
         objects=objects,
         instances=instances,
-        extruders=_extruders_used(config),
+        extruders=_extruders_used(prusa_config),
         inspected=True,
     )
 
@@ -168,33 +290,34 @@ def _read_build(archive: zipfile.ZipFile, names: set[str]) -> str:
     return pending if found else ""
 
 
-def _read_member(archive: zipfile.ZipFile, name: str, names: set[str]) -> str:
+def _read_member(archive: zipfile.ZipFile, name: str, names: set[str], label: str = "") -> str:
     if name not in names:
         return ""
-    return archive.read(name).decode("utf-8", errors="replace")
+    raw = read_zip_member_bytes(archive, name, max_bytes=MAX_CONFIG_BYTES, label=f"{label}: ")
+    return raw.decode("utf-8", errors="replace")
 
 
-def check_plate(path: Path) -> Plate:
+def check_plate(path: Path, *, plate: int | None = None) -> Plate:
     """Raise PreflightError unless this project is a single-material single object."""
-    plate = inspect_plate(path)
-    if plate.instances < 1:
+    info = inspect_plate(path, plate=plate)
+    if info.instances < 1:
         raise PreflightError(
-            f"{plate.path.name} has nothing on it set to print. "
-            "Set the object printable in PrusaSlicer and save the project again."
+            f"{info.path.name} has nothing on it set to print. "
+            "Set the object printable in your slicer and save the project again."
         )
-    if plate.instances > 1 or plate.objects > 1:
+    if info.instances > 1 or info.objects > 1:
         what = (
-            f"{plate.objects} objects"
-            if plate.objects > 1
-            else f"{plate.instances} copies of one object"
+            f"{info.objects} objects"
+            if info.objects > 1
+            else f"{info.instances} copies of one object"
         )
         raise PreflightError(
-            f"{plate.path.name} is a plate with {what}. {SINGLE_OBJECT_MSG} "
+            f"{info.path.name} is a plate with {what}. {SINGLE_OBJECT_MSG} "
             "Slice the plate you actually want to weld, with one object on it."
         )
-    if len(plate.extruders) > 1:
-        used = ", ".join(str(n) for n in sorted(plate.extruders))
+    if len(info.extruders) > 1:
+        used = ", ".join(str(n) for n in sorted(info.extruders))
         raise PreflightError(
-            f"{plate.path.name} assigns its parts to extruders {used}. {SINGLE_MATERIAL_MSG}"
+            f"{info.path.name} assigns its parts to extruders {used}. {SINGLE_MATERIAL_MSG}"
         )
-    return plate
+    return info

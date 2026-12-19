@@ -90,6 +90,8 @@ class WeldResult:
     stats_note: str
     stats_removed: list[str]
     warnings: list[str]
+    filament_mm: float | None = None
+    filament_g: float | None = None
 
     # The single-cut shape, which is what almost every weld is.
     @property
@@ -782,11 +784,13 @@ def _splice(plan: _Plan, *, seam_retract: bool) -> _Spliced:
     )
 
 
-def _finalise(plan: _Plan, spliced: _Spliced) -> tuple[str, list[str]]:
+def _finalise(
+    plan: _Plan, spliced: _Spliced
+) -> tuple[str, list[str], float | None, float | None]:
     """Fix the counters, progress and totals that a splice invalidates.
 
-    Returns a human-readable note and the list of things that had to be removed
-    because they could not be recomputed.
+    Returns a human-readable note, the list of things that had to be removed,
+    and the recomputed filament totals (mm and grams when density is known).
     """
     body, footer = spliced.body, spliced.footer
     first, last = plan.regions[0].source, plan.regions[-1].source
@@ -812,20 +816,27 @@ def _finalise(plan: _Plan, spliced: _Spliced) -> tuple[str, list[str]]:
         note = "M73 progress remapped"
 
     seconds = _welded_seconds(plan.regions, progress)
+    material = _material_totals(spliced.net_e, last.config)
+    filament_mm = material["filament used [mm]"]
+    filament_g = (
+        material["total filament used [g]"]
+        if _first_float(last.config, "filament_density") > 0
+        else None
+    )
     stats = {
         "seconds": seconds,
         "first_layer_seconds": _time_comment_seconds(
             first.lines, "estimated first layer printing time"
         ),
-        "material": _material_totals(spliced.net_e, last.config),
+        "material": material,
     }
     _rewrite_stats(body, **stats)
     _rewrite_stats(footer, **stats)
     if seconds is None:
         if _time_comment_seconds(last.lines, "estimated printing time") is not None:
             removed.append("the printing time estimate")
-        return note + ", time estimate stripped", removed
-    return f"{note}, time estimate {_format_duration(seconds)}", removed
+        return note + ", time estimate stripped", removed, filament_mm, filament_g
+    return f"{note}, time estimate {_format_duration(seconds)}", removed, filament_mm, filament_g
 
 
 def _ramp_notes(plan: _Plan) -> list[str]:
@@ -868,7 +879,7 @@ def weld(
         finish_flow=finish_flow,
     )
     spliced = _splice(plan, seam_retract=seam_retract)
-    stats_note, stats_removed = _finalise(plan, spliced)
+    stats_note, stats_removed, filament_mm, filament_g = _finalise(plan, spliced)
 
     body = spliced.body
     return WeldResult(
@@ -888,4 +899,6 @@ def weld(
         stats_note=stats_note,
         stats_removed=stats_removed,
         warnings=plan.warnings,
+        filament_mm=filament_mm,
+        filament_g=filament_g,
     )
