@@ -176,9 +176,9 @@ def render(preview: Preview) -> str:
     )
 
 
-def write(path: Path, gcode_path: Path) -> Path:
+def write(path: Path, gcode_path: Path, *, plate: int | None = None) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(path, render(build(parse_file(gcode_path))))
+    atomic_write_text(path, render(build(parse_file(gcode_path, plate=plate))))
     return path
 
 

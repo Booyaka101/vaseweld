@@ -13,6 +13,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .bgcode import BgcodeError, decode, is_bgcode
+from .threemf import ThreemfError, extract_plate_gcode, is_zip_magic
 
 
 _LAYER_CHANGE = re.compile(r"^\s*;\s*(LAYER_CHANGE|CHANGE_LAYER)\s*$", re.IGNORECASE)
@@ -282,16 +283,32 @@ def bead_width(area: float, height: float) -> float:
     return (area + height * height * (1.0 - math.pi / 4.0)) / height
 
 
-def read_text(path: Path) -> tuple[list[str], str]:
-    """Read a G-code file, decoding binary G-code on the way in."""
+def read_text(path: Path, *, plate: int | None = None) -> tuple[list[str], str]:
+    """Read a G-code file, decoding binary G-code or extracting a .gcode.3mf plate."""
     if path.is_dir():
         raise GcodeError(f"{path}: is a directory, not a G-code file")
     try:
-        raw = path.read_bytes()
+        with path.open("rb") as stream:
+            head = stream.read(4)
     except FileNotFoundError as exc:
         raise GcodeError(f"{path}: no such file") from exc
     except PermissionError as exc:
         raise GcodeError(f"{path}: permission denied") from exc
+    except OSError as exc:
+        raise GcodeError(f"{path}: cannot read ({exc.strerror or exc})") from exc
+
+    if is_zip_magic(head) or path.suffix.lower() == ".3mf":
+        try:
+            text = extract_plate_gcode(path, plate=plate)
+        except ThreemfError as exc:
+            raise GcodeError(str(exc)) from exc
+        if not text.strip():
+            raise GcodeError(f"{path}: file is empty")
+        newline = "\r\n" if text.count("\r\n") > text.count("\n") // 2 else "\n"
+        return text.splitlines(), newline
+
+    try:
+        raw = path.read_bytes()
     except OSError as exc:
         raise GcodeError(f"{path}: cannot read ({exc.strerror or exc})") from exc
 
@@ -430,10 +447,10 @@ def _count_object_instances(lines: list[str], config: dict[str, str]) -> int | N
     return None
 
 
-def parse_file(path: str | Path) -> GcodeFile:
-    """Parse a sliced G-code file. Raises GcodeError on anything unusable."""
+def parse_file(path: str | Path, *, plate: int | None = None) -> GcodeFile:
+    """Parse a sliced G-code file (.gcode, .bgcode, or .gcode.3mf)."""
     path = Path(path)
-    lines, newline = read_text(path)
+    lines, newline = read_text(path, plate=plate)
     config, config_span = parse_config(lines)
     # PrusaSlicer and OrcaSlicer append the config block; BambuStudio puts it near
     # the top. Either way it is not part of the print, so keep it out of the scan.

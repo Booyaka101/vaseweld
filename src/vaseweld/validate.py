@@ -252,9 +252,9 @@ def _check_temperature(gcode: GcodeFile, report: Report) -> None:
         )
 
 
-def check(path: str | Path) -> Report:
+def check(path: str | Path, *, plate: int | None = None) -> Report:
     """Run every check over one file. Raises GcodeError if it cannot be parsed."""
-    gcode = parse_file(path)
+    gcode = parse_file(path, plate=plate)
     report = Report(path=gcode.path, relative_e=gcode.relative_e)
     _check_z(gcode, report)
     _check_extrusion(gcode, report)

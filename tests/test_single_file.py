@@ -9,7 +9,7 @@ import sys
 import textwrap
 from pathlib import Path
 
-from conftest import fixture
+from conftest import fixture, sliced_gcode_3mf
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -148,3 +148,40 @@ def test_build_preserves_import_aliases(tmp_path):
     )
     assert run.returncode == 0, run.stderr
     assert json.loads(run.stdout) == ['"<a>"', "b", "&lt;a&gt;", ".", "x:0.0.0"]
+
+
+def test_standalone_gcode_3mf_weld_check_and_preview(tmp_path):
+    normal_3mf = sliced_gcode_3mf(
+        tmp_path, "normal.gcode.3mf", {1: fixture("orcaslicer_normal_40mm.gcode")}
+    )
+    vase_3mf = sliced_gcode_3mf(
+        tmp_path, "vase.gcode.3mf", {1: fixture("orcaslicer_vase_40mm.gcode")}
+    )
+    standalone_out = tmp_path / "standalone.gcode.3mf"
+    package_out = tmp_path / "package.gcode.3mf"
+    args = [
+        "weld",
+        "--normal",
+        str(normal_3mf),
+        "--vase",
+        str(vase_3mf),
+        "--at",
+        "12.4",
+    ]
+    first, second = _run_both([*args, "-o", str(standalone_out)], [*args, "-o", str(package_out)])
+    assert first.returncode == 0, first.stderr
+    assert second.returncode == 0, second.stderr
+
+    chk_s, chk_p = _run_both(["check", str(standalone_out)], ["check", str(package_out)])
+    assert chk_s.returncode == chk_p.returncode == 0
+    assert chk_s.stdout == chk_p.stdout
+
+    prev_s = tmp_path / "standalone.html"
+    prev_p = tmp_path / "package.html"
+    p_s, p_p = _run_both(
+        ["preview", str(standalone_out), "-o", str(prev_s)],
+        ["preview", str(standalone_out), "-o", str(prev_p)],
+    )
+    assert p_s.returncode == 0, p_s.stderr
+    assert p_p.returncode == 0, p_p.stderr
+    assert prev_s.read_bytes() == prev_p.read_bytes()

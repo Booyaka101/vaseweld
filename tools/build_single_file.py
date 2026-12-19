@@ -15,6 +15,7 @@ MODULES = (
     "__init__",
     "files",
     "bgcode",
+    "threemf",
     "parser",
     "compat",
     "slicer",
