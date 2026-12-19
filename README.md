@@ -59,8 +59,8 @@ Want a single zip with `vaseweld.exe`, sample `.3mf`/`.stl` test prints, and a s
 
 ## Usage
 
-With PrusaSlicer 2.9.x on the machine, one command does the whole job. It slices your project
-twice, once with Spiral Vase off and once on, and welds the two:
+With PrusaSlicer 2.9.x, OrcaSlicer, or BambuStudio on the machine, one command does the whole job.
+It slices your project twice, once with Spiral Vase off and once on, and welds the two:
 
 ```
 $ vaseweld auto examples/vase.3mf --at 6.0 -o vase-hybrid.gcode
@@ -80,6 +80,21 @@ E mode: absolute -> relative (converted)
 transition ramp: 0.80 -> 1.00 over layer 19
 wrote vase-hybrid.gcode (21294 lines)
 ```
+
+For an OrcaSlicer or BambuStudio `.3mf` project, `auto` detects the project flavor, patches
+`Metadata/project_settings.config` for both passes, invokes `--slice <plate> --export-3mf`, and
+repacks a ready-to-print `.gcode.3mf` with preserved thumbnails, AMS metadata, and a recalculated
+`Metadata/plate_<N>.gcode.md5` checksum:
+
+```
+$ vaseweld auto vase_orca.3mf --at 6.0 -o vase-hybrid.gcode.3mf
+$ vaseweld check vase-hybrid.gcode.3mf
+```
+
+Use `--slicer {auto,prusa,orca,bambu}` to force a specific backend, and `--plate N` on multi-plate
+`.3mf` or `.gcode.3mf` packages. For bare `.stl` or `.step` inputs with OrcaSlicer or BambuStudio,
+pass repeatable `--load` JSON profile paths (machine, process, and filament JSONs are forwarded to
+`--load-settings` and `--load-filaments`).
 
 The first line is wherever PrusaSlicer lives on the machine that ran it; that one was a portable
 build on `PATH`. vaseweld also looks in the usual install directories, and takes `--slicer-path`
@@ -132,9 +147,9 @@ all, so the spiral pass never has them while the normal pass does, and supports 
 that the two passes have to agree on. `auto` tells you before it starts slicing and refuses the
 weld if the ladders come out different. Turn supports off for a plate you want to weld.
 
-Without PrusaSlicer, or with OrcaSlicer or BambuStudio, slice the same plate twice yourself. Once
-with Spiral Vase off, once with it on. Do not move, rescale or reorient the object in between. Save
-both files, then:
+If you prefer to slice manually in any slicer, slice the same plate twice yourself. Once with Spiral
+Vase off, once with it on. Do not move, rescale or reorient the object in between. Save both files
+(plain `.gcode`, `.bgcode`, or sliced `.gcode.3mf`), then:
 
 ```
 $ vaseweld weld --normal base.gcode --vase body.gcode --at 6.2 -o hybrid.gcode
@@ -272,6 +287,10 @@ that name. Printers that accept `.bgcode` accept plain G-code too.
   (`G28 ; home all axes`) is gone for good; the binariser drops it.
 - Passes `G2`/`G3` arc moves through with their geometry untouched. Their E values are still
   converted, because leaving them absolute in a relative file would break the print.
+- Reads and writes sliced OrcaSlicer / BambuStudio `.gcode.3mf` packages directly in `weld`, `auto`,
+  `check`, `layers`, and `preview`, preserving thumbnails, geometry, and project metadata while
+  updating `Metadata/plate_<N>.gcode`, recalculating `Metadata/plate_<N>.gcode.md5`, and updating
+  `Metadata/slice_info.config` filament totals where present.
 - Writes a `; vaseweld` provenance block into the header naming both inputs and the cut.
 
 ## See it without a printer
@@ -412,10 +431,11 @@ FAIL: 1 problem in broken.gcode
 `vaseweld weld` takes:
 
 ```
---normal PATH          the non-vase slice
---vase PATH            the spiral vase slice
+--normal PATH          the non-vase slice (.gcode, .bgcode, or .gcode.3mf)
+--vase PATH            the spiral vase slice (.gcode, .bgcode, or .gcode.3mf)
 --at Z                 cut height in mm, snapped down to a real layer; repeat to alternate again
--o, --output PATH      file to write
+-o, --output PATH      file to write (.gcode or .gcode.3mf when an input is a .gcode.3mf)
+--plate N              1-based plate number to read and repack in a multi-plate .gcode.3mf
 --vase-first           start with the vase part below the first cut
 --start-flow RATIO     override spiral_starting_flow_ratio (0 to 1)
 --finish-flow RATIO    override spiral_finishing_flow_ratio (0 to 1)
@@ -429,32 +449,35 @@ FAIL: 1 problem in broken.gcode
 and `--vase`, plus:
 
 ```
---load INI             a PrusaSlicer config to slice with; repeat to layer several
---set KEY=VALUE        one PrusaSlicer setting, passed to both passes so changing a
-                       number needs no ini; repeat it to set several. Refused for the
-                       settings the two passes own between them, such as spiral_vase
-                       and perimeters
---slicer-path PATH     the PrusaSlicer binary, if it is not on PATH or a standard install
---force-slicer-version run against a version auto is not verified on
+--slicer NAME          slicer backend: auto (default), prusa, orca, or bambu
+--load CONFIG          a slicer config to slice with (.ini for PrusaSlicer, .json for
+                       OrcaSlicer/BambuStudio); repeat to layer several
+--set KEY=VALUE        one slicer setting, passed to both passes so changing a number needs
+                       no config file; repeat it to set several. Refused for the settings
+                       the two passes own between them
+--slicer-path PATH     the slicer binary or .app bundle, if not on PATH or a standard install
+--force-slicer-version run against a slicer version auto is not verified on
 --slicer-timeout SECS  give up on a pass after this long
 --keep-slices DIR      keep the two intermediate slices instead of using a temp dir
---verbose              print each PrusaSlicer command line and everything it prints
+--verbose              print each slicer command line and everything it prints
 ```
 
-`-o` defaults to `PROJECT-vaseweld.gcode` beside the project. `--dry-run` still slices twice,
+`-o` defaults to `PROJECT-vaseweld.gcode` beside the project for PrusaSlicer, or
+`PROJECT-vaseweld.gcode.3mf` for OrcaSlicer and BambuStudio. `--dry-run` still slices twice,
 since the plan depends on what came out; it just does not write the welded file.
 
 ## Limitations
 
 These are out of scope for 1.0, not bugs:
 
-- Binary `.bgcode` can be read but not written. The output is always text G-code.
+- Binary `.bgcode` can be read but not written. The output is plain text G-code (or a repacked
+  `.gcode.3mf` when welding or auto-slicing `.gcode.3mf` inputs).
 - Single object, single material. This is the same constraint PrusaSlicer's own validator enforces,
   and vaseweld quotes it back at you: "The Spiral Vase option can only be used when printing single
   material objects."
-- `vaseweld auto` drives PrusaSlicer 2.9.x and nothing else. OrcaSlicer and BambuStudio take a
-  different command line and expose settings as profile JSON rather than flags, so with those you
-  slice twice yourself and use `vaseweld weld`. Their output welds just as well.
+- For PrusaSlicer, `vaseweld auto` is verified on 2.9.x (PrusaSlicer 3.x refactored its CLI and
+  requires `--force-slicer-version`). OrcaSlicer and BambuStudio are driven via patched
+  `Metadata/project_settings.config` JSON and `--slice <plate> --export-3mf`.
 - The printing time estimate can only be recomputed when the files carry `M73` remaining times,
   which PrusaSlicer emits only with "Supports remaining times" enabled. Otherwise the estimate is
   stripped.
@@ -469,7 +492,7 @@ cd vaseweld
 python -m pytest
 ```
 
-290 tests, about 45 seconds, no dependencies beyond
+402 tests, no dependencies beyond
 pytest. One of them drives a real PrusaSlicer
 end to end and is skipped unless you set `VASEWELD_E2E=1`, so a machine without the slicer still
 runs the rest. Everything else runs against real slicer

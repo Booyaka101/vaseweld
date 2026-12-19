@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.8.0
+
+- **`vaseweld auto` now drives OrcaSlicer and BambuStudio in addition to PrusaSlicer.**
+  Add `--slicer {auto,prusa,orca,bambu}` (default `auto`), matching the `.3mf` project
+  flavor first (`Metadata/Slic3r_PE.config` vs `Metadata/project_settings.config`) and
+  falling back to `PATH` and standard Windows, macOS (`.app`), and Linux install
+  locations. For OrcaSlicer and BambuStudio projects, `auto` patches
+  `Metadata/project_settings.config` JSON inside temporary copies for the normal and
+  spiral passes (`spiral_mode`, `wall_loops`, `top_shell_layers`,
+  `sparse_infill_density`, `enable_support`, `detect_thin_wall`), invokes
+  `--slice <plate> --export-3mf`, and supports `--load` JSON profiles
+  (`--load-settings` / `--load-filaments`) for bare `.stl`/`.step` inputs.
+- **Native `.gcode.3mf` package read and write with zero runtime dependencies.**
+  `weld`, `check`, `layers`, `preview`, and `auto` transparently read sliced
+  `.gcode.3mf` archives (`Metadata/plate_<N>.gcode`), with `--plate N` selecting a plate
+  and refusing ambiguous multi-plate packages until `--plate` is given. Writing
+  `-o out.gcode.3mf` repacks the template `.gcode.3mf` atomically while preserving
+  thumbnails, model geometry, and project metadata, recalculates the lowercase 32-char
+  hex MD5 in `Metadata/plate_<N>.gcode.md5`, and updates filament totals in
+  `Metadata/slice_info.config` where present.
+- **OrcaSlicer and BambuStudio preflight and archive guards.** `preflight` now inspects
+  `Metadata/model_settings.config` (`<plate>`, `<object>`, `<part>`, `extruder`) when
+  `Metadata/Slic3r_PE_model.config` is absent, keeping single-object, single-material,
+  and multi-plate fast-fail checks before slicing. Added streaming uncompressed-size and
+  compression-ratio guards against corrupt ZIPs and zip bombs.
+- Regenerated standalone `vaseweld.py` with `src/vaseweld/threemf.py` bundled and added
+  unit, CLI, fake-slicer, and standalone `.gcode.3mf` regression tests.
+
 ## 1.7.1
 
 - Preserve `as <alias>` bindings for `import` and non-relative `from ... import`
