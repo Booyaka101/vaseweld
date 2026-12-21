@@ -22,12 +22,15 @@ from .parser import (
     parse_e_mode,
     parse_move,
     set_e,
+    set_z,
     state_at,
     walk,
 )
 
 DEFAULT_STARTING_FLOW_RATIO = 0.8
 DEFAULT_FINISHING_FLOW_RATIO = 0.25
+_MAX_PRESSURE_ADVANCE_S = 2.0
+_DEFAULT_FEED_MM_MIN = 1200.0
 
 _M73 = re.compile(r"^\s*M73\b", re.IGNORECASE)
 _M73_P = re.compile(r"\bP(\d+)")
@@ -155,6 +158,12 @@ class WeldResult:
         return out
 
 
+def _smoothstep(u: float) -> float:
+    """C1-continuous Hermite taper mapping [0, 1] -> [0, 1] with zero endpoint slope."""
+    clamped = min(1.0, max(0.0, u))
+    return clamped * clamped * (3.0 - 2.0 * clamped)
+
+
 def _ramp_factors(
     lines: list[str], cursor: Cursor, *, ramp_in: bool, flow: float
 ) -> dict[int, float]:
@@ -176,6 +185,111 @@ def _ramp_factors(
             flow + fraction * (1.0 - flow) if ramp_in else flow + (1.0 - fraction) * (1.0 - flow)
         )
     return factors
+
+
+def _transition_adjustments(
+    lines: list[str],
+    cursor: Cursor,
+    *,
+    ramp_in: bool,
+    flow: float,
+    z_base: float,
+    z_top: float,
+    scarf_length: float,
+    pressure_advance: float,
+) -> tuple[dict[int, float], dict[int, float]]:
+    """Compute opt-in scarf-joint Z/E overrides and arc-length volumetric PA deltas.
+
+    When ``scarf_length > 0``, tapers both E and Z with a C1 smoothstep curve over the
+    leading (``ramp_in``) or trailing (``ramp_out``) arc-length window while keeping Z
+    monotonically non-decreasing. When ``pressure_advance > 0``, pre-compensates each
+    segment's E delta by ``K * (v_E_i - v_E_{i-1})`` to cancel first-order nozzle
+    pressure lag across the flow transition.
+    """
+    probe = cursor.copy()
+    z_cur = z_base
+    # (line_index, dist_mm, delta_e_mm, z_mm, feed_mm_min, has_z_word)
+    segments: list[tuple[int, float, float, float, float, bool]] = []
+    for step in walk(lines, probe):
+        if step.kind != "move":
+            continue
+        move = parse_move(step.line)
+        has_z = move is not None and move.z is not None
+        if has_z and move is not None and move.z is not None:
+            z_cur = move.z
+        if step.delta is not None and step.delta > 0 and step.dist > 0:
+            feed = probe.f if probe.f and probe.f > 0 else _DEFAULT_FEED_MM_MIN
+            segments.append((step.index, step.dist, step.delta, z_cur, feed, has_z))
+
+    total = sum(seg[1] for seg in segments)
+    if not segments or total <= 0:
+        return {}, {}
+
+    window = min(scarf_length, total) if scarf_length > 0 else 0.0
+    z_scarf_edge = segments[-1][3] if ramp_in else z_base
+    if window > 0:
+        acc = 0.0
+        if ramp_in:
+            for _, dist, _, z_val, _, _ in segments:
+                acc += dist
+                if acc >= window - 1e-9:
+                    z_scarf_edge = z_val
+                    break
+        else:
+            scarf_start = total - window
+            for _, dist, _, z_val, _, _ in segments:
+                if acc <= scarf_start + 1e-9:
+                    z_scarf_edge = z_val
+                acc += dist
+
+    target_e: list[float] = []
+    z_overrides: dict[int, float] = {}
+    z_floor = z_base
+    travelled = 0.0
+    for index, dist, delta, z_val, _, has_z in segments:
+        s_mid = travelled + dist / 2.0
+        travelled += dist
+        fraction = travelled / total
+        lin_factor = (
+            flow + fraction * (1.0 - flow) if ramp_in else flow + (1.0 - fraction) * (1.0 - flow)
+        )
+        factor = lin_factor
+        z_new = z_val
+        if window > 0:
+            if ramp_in and s_mid < window:
+                factor = lin_factor * _smoothstep(s_mid / window)
+                if z_scarf_edge > z_base + 1e-6:
+                    z_new = z_base + (z_scarf_edge - z_base) * _smoothstep(
+                        min(travelled, window) / window
+                    )
+            elif not ramp_in and s_mid > total - window:
+                factor = lin_factor * _smoothstep((total - s_mid) / window)
+                if z_top > z_scarf_edge + 1e-6:
+                    z_new = z_top - (z_top - z_scarf_edge) * _smoothstep(
+                        max(0.0, total - travelled) / window
+                    )
+            if has_z:
+                z_clamped = round(max(z_floor, min(z_top, z_new)), 3)
+                z_floor = max(z_floor, z_clamped)
+                if abs(z_clamped - z_val) >= 5e-4:
+                    z_overrides[index] = z_clamped
+        target_e.append(delta * factor)
+
+    e_overrides: dict[int, float] = {}
+    if pressure_advance > 0:
+        first_dist, first_delta, first_feed = segments[0][1], segments[0][2], segments[0][4]
+        prev_ve = 0.0 if ramp_in else first_delta / (first_dist / (first_feed / 60.0))
+        for (index, dist, _, _, feed, _), desired in zip(segments, target_e):
+            dt = dist / (feed / 60.0)
+            ve = desired / dt
+            compensated = max(0.0, desired + pressure_advance * (ve - prev_ve))
+            e_overrides[index] = round(compensated, 5)
+            prev_ve = ve
+    else:
+        for (index, _, _, _, _, _), desired in zip(segments, target_e):
+            e_overrides[index] = round(desired, 5)
+
+    return e_overrides, z_overrides
 
 
 class _Sink:
@@ -206,9 +320,17 @@ class _Sink:
                 cursor.y = move.y if move.y is not None else cursor.y
 
     def feed(
-        self, lines: list[str], cursor: Cursor, factors: dict[int, float] | None = None
+        self,
+        lines: list[str],
+        cursor: Cursor,
+        factors: dict[int, float] | None = None,
+        *,
+        e_overrides: dict[int, float] | None = None,
+        z_overrides: dict[int, float] | None = None,
     ) -> None:
         factors = factors or {}
+        e_overrides = e_overrides or {}
+        z_overrides = z_overrides or {}
         for step in walk(lines, cursor):
             if step.kind == "move":
                 move = parse_move(step.line)
@@ -230,13 +352,22 @@ class _Sink:
                 continue
             if step.kind == "move" and step.delta is not None:
                 delta = step.delta
-                factor = factors.get(step.index)
-                if factor is not None and delta > 0:
-                    delta = round(delta * factor, 5)
+                if step.index in e_overrides:
+                    delta = e_overrides[step.index]
+                else:
+                    factor = factors.get(step.index)
+                    if factor is not None and delta > 0:
+                        delta = round(delta * factor, 5)
                 self.net_e += delta
-                self.lines.append(set_e(step.line, delta))
+                out_line = set_e(step.line, delta)
+                if step.index in z_overrides:
+                    out_line = set_z(out_line, z_overrides[step.index])
+                self.lines.append(out_line)
                 continue
-            self.lines.append(step.line)
+            out_line = step.line
+            if step.index in z_overrides:
+                out_line = set_z(out_line, z_overrides[step.index])
+            self.lines.append(out_line)
 
 
 def _config_floats(config: dict[str, str], key: str) -> list[float]:
@@ -607,6 +738,8 @@ class _Plan:
     cuts: list[Cut]
     start_flow: float
     finish_flow: float
+    pressure_advance: float = 0.0
+    scarf_length: float = 0.0
     warnings: list[str] = field(default_factory=list)
 
     @property
@@ -632,6 +765,8 @@ def _plan(
     first_role: str,
     start_flow: float | None,
     finish_flow: float | None,
+    pressure_advance: float = 0.0,
+    scarf_length: float = 0.0,
 ) -> _Plan:
     """Alternate between the two files at every cut, lowest first."""
     roles = [first_role]
@@ -694,6 +829,8 @@ def _plan(
         finish_flow=finish_flow
         if finish_flow is not None
         else flow_ratio(vase_config, "spiral_finishing_flow_ratio", DEFAULT_FINISHING_FLOW_RATIO),
+        pressure_advance=pressure_advance,
+        scarf_length=scarf_length,
         warnings=warnings,
     )
     for key, value in (
@@ -702,17 +839,29 @@ def _plan(
     ):
         if not 0.0 <= value <= 1.0:
             raise WeldError(f"{key} must be between 0 and 1, got {value}")
+    if not (math.isfinite(pressure_advance) and 0.0 <= pressure_advance <= _MAX_PRESSURE_ADVANCE_S):
+        raise WeldError(
+            f"pressure_advance must be between 0 and {_MAX_PRESSURE_ADVANCE_S:g} s, "
+            f"got {pressure_advance}"
+        )
+    if not (math.isfinite(scarf_length) and scarf_length >= 0.0):
+        raise WeldError(f"scarf_length must be a non-negative number of mm, got {scarf_length}")
     return plan
 
 
 def _seam_step_warning(top: GcodeFile, cut_layer: Layer, bottom_last: Layer) -> list[str]:
     """The layer above the cut was sliced expecting a particular layer below it.
 
-    Only reachable through --force, because compat.py refuses a layer_height mismatch,
-    but a forced weld can otherwise squeeze a thick layer into a thin gap in silence.
+    Only reachable through --force, because compat.py refuses a transition-band
+    layer_height mismatch, but a forced weld can otherwise squeeze a thick layer into
+    a thin gap in silence.
     """
     step = cut_layer.z - bottom_last.z
-    expected = _first_float(top.config, "layer_height")
+    expected = (
+        cut_layer.z - top.layers[cut_layer.index - 2].z
+        if cut_layer.index >= 2
+        else _first_float(top.config, "layer_height")
+    )
     if expected <= 0 or abs(step - expected) <= 0.02:
         return []
     return [
@@ -765,11 +914,46 @@ def _splice(plan: _Plan, *, seam_retract: bool) -> _Spliced:
                 sink.append_generated(bridge.before_printing, cursor)
                 lines = lines[opening.printing_at :]
             factors = None
+            e_overrides = None
+            z_overrides = None
+            advanced = plan.scarf_length > 0.0 or plan.pressure_advance > 0.0
             if region.ramp_in and offset == 0:
-                factors = _ramp_factors(lines, cursor, ramp_in=True, flow=plan.start_flow)
+                if advanced:
+                    z_base = plan.regions[position - 1].layers[-1].z
+                    e_overrides, z_overrides = _transition_adjustments(
+                        lines,
+                        cursor,
+                        ramp_in=True,
+                        flow=plan.start_flow,
+                        z_base=z_base,
+                        z_top=layer.z,
+                        scarf_length=plan.scarf_length,
+                        pressure_advance=plan.pressure_advance,
+                    )
+                else:
+                    factors = _ramp_factors(lines, cursor, ramp_in=True, flow=plan.start_flow)
             elif region.ramp_out and offset == last:
-                factors = _ramp_factors(lines, cursor, ramp_in=False, flow=plan.finish_flow)
-            sink.feed(lines, cursor, factors)
+                if advanced:
+                    if offset > 0:
+                        z_base = region.layers[offset - 1].z
+                    elif position > 0:
+                        z_base = plan.regions[position - 1].layers[-1].z
+                    else:
+                        fallback_h = _first_float(region.source.config, "layer_height", default=0.2)
+                        z_base = max(0.0, layer.z - fallback_h)
+                    e_overrides, z_overrides = _transition_adjustments(
+                        lines,
+                        cursor,
+                        ramp_in=False,
+                        flow=plan.finish_flow,
+                        z_base=z_base,
+                        z_top=layer.z,
+                        scarf_length=plan.scarf_length,
+                        pressure_advance=plan.pressure_advance,
+                    )
+                else:
+                    factors = _ramp_factors(lines, cursor, ramp_in=False, flow=plan.finish_flow)
+            sink.feed(lines, cursor, factors, e_overrides=e_overrides, z_overrides=z_overrides)
 
     tail = plan.regions[-1].source
     footer_sink = _Sink()
@@ -840,12 +1024,22 @@ def _finalise(
 
 
 def _ramp_notes(plan: _Plan) -> list[str]:
+    extras = []
+    if plan.scarf_length > 0:
+        extras.append(f"scarf {plan.scarf_length:g} mm")
+    if plan.pressure_advance > 0:
+        extras.append(f"PA {plan.pressure_advance:g}s")
+    suffix = f" ({', '.join(extras)})" if extras else ""
     notes = []
     for region in plan.regions:
         if region.ramp_in:
-            notes.append(f"{plan.start_flow:.2f} -> 1.00 over layer {region.layers[0].index}")
+            notes.append(
+                f"{plan.start_flow:.2f} -> 1.00 over layer {region.layers[0].index}{suffix}"
+            )
         if region.ramp_out:
-            notes.append(f"1.00 -> {plan.finish_flow:.2f} over layer {region.layers[-1].index}")
+            notes.append(
+                f"1.00 -> {plan.finish_flow:.2f} over layer {region.layers[-1].index}{suffix}"
+            )
     return notes
 
 
@@ -858,6 +1052,8 @@ def weld(
     start_flow: float | None = None,
     finish_flow: float | None = None,
     seam_retract: bool = True,
+    pressure_advance: float = 0.0,
+    scarf_length: float = 0.0,
 ) -> WeldResult:
     """Alternate between the two slices at every cut height, lowest layer first.
 
@@ -877,6 +1073,8 @@ def weld(
         first_role=first_role,
         start_flow=start_flow,
         finish_flow=finish_flow,
+        pressure_advance=pressure_advance,
+        scarf_length=scarf_length,
     )
     spliced = _splice(plan, seam_retract=seam_retract)
     stats_note, stats_removed, filament_mm, filament_g = _finalise(plan, spliced)

@@ -263,12 +263,17 @@ def test_a_missing_config_names_the_flag(fake_slicer, tmp_path, capsys):
     assert fake_slicer.calls == []
 
 
-def test_auto_will_not_write_binary_gcode(fake_slicer, tmp_path, capsys):
+def test_auto_writes_valid_binary_gcode(fake_slicer, tmp_path, capsys):
     out = tmp_path / "out.bgcode"
-    code, _, stderr = run(auto_argv(fake_slicer, out), capsys)
-    assert code == EXIT_USAGE
-    assert "cannot write it" in stderr[0]
-    assert not out.exists()
+    code, stdout, _ = run(auto_argv(fake_slicer, out), capsys)
+    assert code == EXIT_OK
+    assert out.exists()
+    assert out.read_bytes()[:4] == b"GCDE"
+    assert stdout[-1].startswith(f"wrote {out} (")
+
+    code, checked, _ = run(["check", str(out)], capsys)
+    assert code == EXIT_OK
+    assert checked[0].startswith("OK: ")
 
 
 def test_a_flow_ratio_out_of_range_is_caught_before_slicing(fake_slicer, tmp_path, capsys):

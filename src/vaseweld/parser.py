@@ -186,19 +186,40 @@ def format_e(value: float) -> str:
     return text if text not in ("", "-", "-0") else "0"
 
 
-def set_e(line: str, value: float) -> str:
-    """Replace the E word of a move, leaving every other word and the comment alone."""
+def format_z(value: float) -> str:
+    """Format a Z coordinate to 3 decimals, matching PrusaSlicer/OrcaSlicer spirals."""
+    text = f"{value:.3f}"
+    return "0.000" if text == "-0.000" else text
+
+
+def _set_word(line: str, axis: str, formatted: str, *, append_missing: bool = False) -> str:
+    """Replace the first ``axis`` word in a move, preserving other words and comments."""
     code, comment = strip_comment(line)
     replaced = False
 
     def repl(match: re.Match[str]) -> str:
         nonlocal replaced
-        if match.group(1).upper() != "E" or replaced:
+        if match.group(1).upper() != axis or replaced:
             return match.group(0)
         replaced = True
-        return f"{match.group(1)}{format_e(value)}"
+        return f"{match.group(1)}{formatted}"
 
-    return _WORD.sub(repl, code) + comment
+    updated = _WORD.sub(repl, code)
+    if not replaced and append_missing:
+        stripped = updated.rstrip()
+        tail = updated[len(stripped) :]
+        updated = f"{stripped} {axis}{formatted}{tail}"
+    return updated + comment
+
+
+def set_e(line: str, value: float) -> str:
+    """Replace the E word of a move, leaving every other word and the comment alone."""
+    return _set_word(line, "E", format_e(value))
+
+
+def set_z(line: str, value: float) -> str:
+    """Replace (or append) the Z word of a move, leaving other words and comments alone."""
+    return _set_word(line, "Z", format_z(value), append_missing=True)
 
 
 def walk(lines: list[str], cursor: Cursor):

@@ -1,8 +1,25 @@
+import shutil
 import struct
+import zlib
 
 import pytest
-from conftest import fixture
-from vaseweld.bgcode import BgcodeError, decode, heatshrink, is_bgcode, meatpack
+from conftest import fixture, weld_argv
+from vaseweld.bgcode import (
+    COMPRESSION_DEFLATE,
+    COMPRESSION_NONE,
+    ENCODING_MEATPACK,
+    ENCODING_MEATPACK_COMMENTS,
+    ENCODING_NONE,
+    MAGIC,
+    BgcodeError,
+    decode,
+    encode,
+    heatshrink,
+    is_bgcode,
+    meatpack,
+    meatpack_encode,
+)
+from vaseweld.cli import EXIT_OK, main
 from vaseweld.parser import parse_file
 from vaseweld.validate import check
 from vaseweld.weld import weld
@@ -154,3 +171,127 @@ def test_meatpack_puts_the_g_line_spaces_back_only_when_asked():
     packed = bytes([0x1D, 0xF0 | 0xE, ord("2"), 0x0C])
     assert meatpack(ENABLE + packed, False) == "G1X2\n"
     assert meatpack(ENABLE + packed, True) == "G1 X2\n"
+
+
+@pytest.mark.parametrize("no_spaces", [False, True])
+@pytest.mark.parametrize(
+    "sample",
+    [
+        "",
+        "G28\n",
+        "G1 X10.25 Y20.5 Z0.2 E0.12345 F1200\n",
+        "; full line comment with Unicode: caf\u00e9\nG1 X1 Y2 E0.1\nM104 S205\n",
+        "M104 S205\nG1 Y12.3 Z0.4 E0.5\nG92 E0",
+        "SET_PRINT_STATS_INFO TOTAL_LAYER=30\nG1 X0 Y0\n",
+    ],
+)
+def test_meatpack_encode_round_trips_exact_text(sample, no_spaces):
+    packed = meatpack_encode(sample, no_spaces=no_spaces)
+    assert meatpack(packed, False) == sample
+
+
+def _inspect_raw_blocks(raw: bytes) -> list[tuple[int, int, int, int, int]]:
+    magic, version, checksum = struct.unpack_from("<4sIH", raw, 0)
+    assert magic == MAGIC
+    assert version == 1
+    assert checksum in (0, 1)
+    at = 10
+    blocks = []
+    while at < len(raw):
+        block_start = at
+        btype, comp = struct.unpack_from("<HH", raw, at)
+        at += 4
+        (size,) = struct.unpack_from("<I", raw, at)
+        at += 4
+        stored = size
+        if comp:
+            (stored,) = struct.unpack_from("<I", raw, at)
+            at += 4
+        (param,) = struct.unpack_from("<H", raw, at)
+        at += 2
+        at += stored
+        if checksum:
+            (expected_crc,) = struct.unpack_from("<I", raw, at)
+            assert (zlib.crc32(raw[block_start:at]) & 0xFFFFFFFF) == expected_crc
+            at += 4
+        blocks.append((btype, comp, size, stored, param))
+    assert at == len(raw)
+    return blocks
+
+
+def test_encode_writes_spec_compliant_header_deflate_meatpack_and_crc32():
+    text = fixture("prusaslicer_normal_6mm.gcode").read_text(encoding="utf-8")
+    raw = encode(text)
+    assert is_bgcode(raw)
+    assert len(raw) < len(text.encode("utf-8"))
+
+    blocks = _inspect_raw_blocks(raw)
+    types = [btype for btype, *_ in blocks]
+    assert types[0] == 0  # File Metadata
+    assert 4 in types  # Print Metadata
+    assert 2 in types  # Slicer Metadata
+    assert 1 in types  # G-code
+
+    gcode_blocks = [b for b in blocks if b[0] == 1]
+    assert all(comp == COMPRESSION_DEFLATE for _, comp, _, _, _ in gcode_blocks)
+    assert all(param == ENCODING_MEATPACK_COMMENTS for _, _, _, _, param in gcode_blocks)
+
+    # Flipping one byte inside the payload must trigger CRC32 failure on decode.
+    corrupted = bytearray(raw)
+    corrupted[-10] ^= 0x01
+    with pytest.raises(BgcodeError, match="checksum"):
+        decode(bytes(corrupted))
+
+
+@pytest.mark.parametrize("compression", [COMPRESSION_NONE, COMPRESSION_DEFLATE])
+@pytest.mark.parametrize(
+    "encoding", [ENCODING_NONE, ENCODING_MEATPACK, ENCODING_MEATPACK_COMMENTS]
+)
+@pytest.mark.parametrize("checksum", [False, True])
+def test_encode_round_trips_all_compression_and_encoding_modes(compression, encoding, checksum):
+    text = fixture("prusaslicer_normal_6mm.gcode").read_text(encoding="utf-8")
+    raw = encode(text, compression=compression, encoding=encoding, checksum=checksum)
+    decoded = decode(raw)
+    assert commands(decoded.splitlines()) == commands(text.splitlines())
+
+
+def test_encode_round_trips_welded_output_through_parser_and_validator(tmp_path):
+    normal = parse_file(fixture("binary_6mm.bgcode"))
+    vase = parse_file(fixture("binary_vase_6mm.bgcode"))
+    result = weld(normal, vase, [3.0])
+    welded_text = result.newline.join(result.lines) + result.newline
+
+    raw = encode(welded_text, block_size=2048)
+    blocks = _inspect_raw_blocks(raw)
+    assert sum(1 for btype, *_ in blocks if btype == 1) > 1
+
+    out = tmp_path / "welded.bgcode"
+    out.write_bytes(raw)
+    reparsed = parse_file(out)
+    assert commands(reparsed.lines) == commands(result.lines)
+    assert reparsed.config["layer_height"] == "0.2"
+    assert reparsed.config["use_relative_e_distances"] == "1"
+    assert check(out).ok
+
+
+def test_encode_rejects_invalid_options():
+    with pytest.raises(BgcodeError, match="compression"):
+        encode("G28\n", compression=9)
+    with pytest.raises(BgcodeError, match="encoding"):
+        encode("G28\n", encoding=9)
+    with pytest.raises(BgcodeError, match="block_size"):
+        encode("G28\n", block_size=0)
+    with pytest.raises(BgcodeError, match="empty"):
+        encode("")
+
+
+def test_post_processing_hook_rewrites_bgcode_in_place(tmp_path, capsys):
+    target = tmp_path / "hook.bgcode"
+    shutil.copy(fixture("binary_vase_6mm.bgcode"), target)
+    code = main(
+        weld_argv(normal="binary_6mm.bgcode", vase=None, at="3.0", trailing=target)
+    )
+    capsys.readouterr()
+    assert code == EXIT_OK
+    assert is_bgcode(target.read_bytes())
+    assert check(target).ok

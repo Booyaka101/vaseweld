@@ -103,12 +103,19 @@ def test_weld_refusals_name_the_problem(tmp_path, capsys, kwargs, expected):
     assert not out.exists()
 
 
-def test_writing_binary_gcode_is_refused(tmp_path, capsys):
+def test_writing_binary_gcode_succeeds_and_checks_out(tmp_path, capsys):
     out = tmp_path / "out.bgcode"
-    code, _, stderr = run(weld_argv(output=out), capsys)
-    assert code == EXIT_USAGE
-    assert "cannot write it" in stderr[0]
-    assert not out.exists()
+    code, stdout, _ = run(weld_argv(output=out), capsys)
+    assert code == EXIT_OK
+    assert out.exists()
+    assert out.read_bytes()[:4] == b"GCDE"
+    assert stdout[-1].startswith(f"wrote {out} (")
+
+    code, checked, _ = run(["check", str(out)], capsys)
+    assert code == EXIT_OK
+    assert checked == [
+        "OK: Z monotonic, E coherent (relative), retractions balanced, 1 temperature timeline"
+    ]
 
 
 @pytest.mark.parametrize("cut", ["nan", "inf", "zzz"])

@@ -250,24 +250,27 @@ that file as whichever side you left out, here the vase side, and rewrites it in
 reads `SLIC3R_PP_OUTPUT_NAME`, the name the slicer will save under, and prints it so you can see
 where the file is going.
 
-Two things to watch. Use absolute paths and quote them, because the field is not a shell. And turn
-off **Supports binary G-code** in the same Output options panel. vaseweld reads `.bgcode` fine, but
-it writes plain G-code, so it will not overwrite a `.bgcode` file the slicer is about to save under
-that name. Printers that accept `.bgcode` accept plain G-code too.
+Two things to watch. Use absolute paths and quote them, because the field is not a shell. Binary
+G-code (`.bgcode`) works directly as both input and output: if **Supports binary G-code** is turned
+on, vaseweld reads the `.bgcode` stream and rewrites a valid deflate + MeatPack + CRC32 `.bgcode`
+file in place.
 
 ## What it actually does
 
 - Splits both files into header, layers keyed by Z, and footer, using the `;LAYER_CHANGE` and `;Z:`
   markers that PrusaSlicer, OrcaSlicer and BambuStudio all emit, and falling back to bare Z moves.
-- Refuses the weld unless both files agree on `layer_height`, `first_layer_height`,
-  `nozzle_diameter`, `filament_diameter`, `bed_shape`, `printer_model`, the object instance count,
-  and where the object sits on the bed. A mismatch names the field.
+- Enforces Z-ladder compatibility inside each weld transition band `[cut_z - h, cut_z + h]`,
+  permitting adaptive or variable layer heights outside the transition band while refusing
+  mismatches in `first_layer_height`, `nozzle_diameter`, `filament_diameter`, `bed_shape`,
+  `printer_model`, object instance count, or placement. A mismatch names the field.
 - Emits relative E throughout, converting absolute-E segments by differencing consecutive values,
   and resets with `G92 E0` at the seam.
 - Ramps the flow across the transition layer the way the slicer would, from
   `spiral_starting_flow_ratio` up to 1.0 across the first vase layer, or from 1.0 down to
   `spiral_finishing_flow_ratio` across the last one. Fallbacks are 0.8 and 0.25 when the key is
-  absent, as it is in PrusaSlicer.
+  absent, as it is in PrusaSlicer. Opt-in `--scarf-length MM` adds a tapered C1 smoothstep
+  scarf-joint Z/E ramp across the seam, and `--pressure-advance SECONDS` adds arc-length
+  volumetric pressure-advance compensation across transition layers (both disabled by default).
 - Travels to where the vase slice expects the nozzle, and matches the retraction state that slice
   assumes. A vase layer takes for granted that the nozzle is already on its spiral, because in the
   source file the previous layer ended there. Without the travel the first spiral move drags a line
@@ -280,11 +283,12 @@ that name. Printers that accept `.bgcode` accept plain G-code too.
 - Recomputes the filament totals exactly, and remaps `M73` progress and the printing time estimate
   using the two files' own remaining-time values. When there is no `M73` data to remap from, it
   strips the time comments rather than leave them wrong.
-- Reads binary G-code (`.bgcode`) as well as text, decoding it in the tool with no converter on
-  PATH and no dependencies. Binarising moves the config block and the filament and time totals out
-  of the G-code stream into metadata blocks, so they are put back where a text file would have had
-  them and everything downstream works unchanged. The trailing comment on each command
-  (`G28 ; home all axes`) is gone for good; the binariser drops it.
+- Reads and writes binary G-code (`.bgcode`) natively with zero external dependencies, using
+  Prusa Binary G-code v1 framing (`GCDE` header, File/Print/Slicer metadata blocks, deflate
+  compression, MeatPack G-code compression, and per-block CRC32 checksums). Decoding restores the
+  config block and filament/time totals into the text stream so downstream checks work unchanged;
+  encoding repacks them back into spec-compliant blocks for `-o out.bgcode` or in-place slicer
+  hooks.
 - Passes `G2`/`G3` arc moves through with their geometry untouched. Their E values are still
   converted, because leaving them absolute in a relative file would break the print.
 - Reads and writes sliced OrcaSlicer / BambuStudio `.gcode.3mf` packages directly in `weld`, `auto`,

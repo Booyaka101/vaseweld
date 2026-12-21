@@ -13,8 +13,9 @@ from pathlib import Path
 from typing import Callable
 
 from . import __version__
+from .bgcode import BgcodeError, encode as encode_bgcode
 from .compat import CompatError, check_compatible
-from .files import atomic_write_text
+from .files import atomic_write_bytes, atomic_write_text
 from .parser import GcodeError, GcodeFile, parse_file
 from .preflight import PreflightError, check_plate
 from .preview import write as write_preview
@@ -149,6 +150,22 @@ def _add_weld_options(cmd: argparse.ArgumentParser) -> None:
         help="do not retract before the seam travel; the retraction state is still matched",
     )
     cmd.add_argument(
+        "--pressure-advance",
+        type=_finite("pressure advance must be a finite number of seconds"),
+        default=0.0,
+        metavar="SECONDS",
+        help="opt-in arc-length volumetric pressure-advance constant in seconds across "
+        "transition layers (default: 0, disabled)",
+    )
+    cmd.add_argument(
+        "--scarf-length",
+        type=_finite("scarf length must be a finite number of mm"),
+        default=0.0,
+        metavar="MM",
+        help="opt-in tapered scarf-joint Z/E ramp length in mm across transition layers "
+        "(default: 0, disabled)",
+    )
+    cmd.add_argument(
         "--dry-run",
         action="store_true",
         help="report the plan and write nothing",
@@ -182,7 +199,9 @@ def _build_parser() -> argparse.ArgumentParser:
     weld_cmd.add_argument(
         "--vase", type=Path, help="the spiral vase slice (.gcode, .bgcode, .gcode.3mf)"
     )
-    weld_cmd.add_argument("-o", "--output", type=Path, help="file to write (.gcode or .gcode.3mf)")
+    weld_cmd.add_argument(
+        "-o", "--output", type=Path, help="file to write (.gcode, .bgcode, or .gcode.3mf)"
+    )
     weld_cmd.add_argument(
         "gcode",
         nargs="?",
@@ -298,19 +317,19 @@ def _validate_flow(name: str, value: float | None) -> None:
         raise WeldError(f"{name} must be between 0 and 1, got {value}")
 
 
+def _validate_transition_options(pressure_advance: float, scarf_length: float) -> None:
+    if not 0.0 <= pressure_advance <= 2.0:
+        raise WeldError(f"--pressure-advance must be between 0 and 2 s, got {pressure_advance}")
+    if scarf_length < 0.0:
+        raise WeldError(f"--scarf-length must be non-negative, got {scarf_length}")
+
+
 def _wants_3mf_output(output: Path) -> bool:
     return output.suffix.lower() == ".3mf"
 
 
-def _reject_bgcode_output(output: Path) -> None:
-    if output.suffix.lower() != ".bgcode":
-        return
-    raise WeldError(
-        f"{output}: vaseweld reads binary G-code but cannot write it. "
-        "Give -o a .gcode name, or turn off 'Supports binary G-code' in "
-        "Print Settings > Output options on the profile that runs this hook. "
-        "Printers that take .bgcode take plain G-code too."
-    )
+def _wants_bgcode_output(output: Path) -> bool:
+    return output.suffix.lower() == ".bgcode"
 
 
 def _same_file(left: Path, right: Path) -> bool:
@@ -356,7 +375,6 @@ def _resolve_inputs(args: argparse.Namespace) -> tuple[Path, Path, Path]:
         )
     if output is None:
         raise WeldError("no destination: pass -o/--output")
-    _reject_bgcode_output(output)
     return normal, vase, output
 
 
@@ -376,6 +394,7 @@ def _pick_3mf_template(output: Path, normal_path: Path, vase_path: Path) -> Path
 def _run_weld(args: argparse.Namespace, out: "object") -> int:
     _validate_flow("--start-flow", args.start_flow)
     _validate_flow("--finish-flow", args.finish_flow)
+    _validate_transition_options(args.pressure_advance, args.scarf_length)
     normal_path, vase_path, output = _resolve_inputs(args)
     template_3mf = _pick_3mf_template(output, normal_path, vase_path)
     normal = parse_file(normal_path, plate=args.plate)
@@ -398,7 +417,7 @@ def _weld_files(
 ) -> int:
     """Weld two parsed files and report. Shared by `weld` and `auto`."""
     try:
-        check_compatible(normal, vase)
+        check_compatible(normal, vase, cut_zs=args.at)
     except CompatError as exc:
         if not args.force:
             raise
@@ -413,6 +432,8 @@ def _weld_files(
         start_flow=args.start_flow,
         finish_flow=args.finish_flow,
         seam_retract=not args.no_seam_retract,
+        pressure_advance=args.pressure_advance,
+        scarf_length=args.scarf_length,
     )
 
     if not args.dry_run:
@@ -427,10 +448,13 @@ def _weld_files(
                     filament_mm=result.filament_mm,
                     filament_g=result.filament_g,
                 )
+            elif _wants_bgcode_output(output):
+                atomic_write_bytes(output, encode_bgcode(text))
             else:
                 atomic_write_text(output, text, newline="")
-        except OSError as exc:
-            raise GcodeError(f"{output}: cannot write ({exc.strerror or exc})") from exc
+        except (OSError, BgcodeError) as exc:
+            detail = getattr(exc, "strerror", None) or exc
+            raise GcodeError(f"{output}: cannot write ({detail})") from exc
 
     for line in result.summary():
         print(line, file=out)
@@ -550,12 +574,11 @@ def _preliminary_flavor(
 def _run_auto(args: argparse.Namespace, out: "object") -> int:
     _validate_flow("--start-flow", args.start_flow)
     _validate_flow("--finish-flow", args.finish_flow)
+    _validate_transition_options(args.pressure_advance, args.scarf_length)
     project: Path = args.project
     # before the default output name is built from it, because "." has no stem to build one from
     plate = check_plate(project, plate=args.plate)
     project_flavor = detect_project_flavor(project)  # type: ignore[assignment]
-    if args.output is not None:
-        _reject_bgcode_output(args.output)
 
     load = tuple(args.load or ())
     for config_file in load:
@@ -578,7 +601,6 @@ def _run_auto(args: argparse.Namespace, out: "object") -> int:
     is_orca_bambu = found.flavor in ("orca", "bambu")
     default_ext = ".gcode.3mf" if is_orca_bambu else ".gcode"
     output = args.output or project.with_name(f"{project.stem}-vaseweld{default_ext}")
-    _reject_bgcode_output(output)
     protected = (
         (project, "the project itself"),
         *((config_file, "a --load config") for config_file in load),
