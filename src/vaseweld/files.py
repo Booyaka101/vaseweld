@@ -64,3 +64,14 @@ def atomic_write_text(path: Path, text: str, *, newline: str | None = None) -> N
         writer=lambda stream: stream.write(text),  # type: ignore[attr-defined]
         write_stream=True,
     )
+
+
+def atomic_write_bytes(path: Path, data: bytes) -> None:
+    _atomic_replace(
+        path,
+        mode="wb",
+        encoding=None,
+        newline=None,
+        writer=lambda stream: stream.write(data),  # type: ignore[attr-defined]
+        write_stream=True,
+    )

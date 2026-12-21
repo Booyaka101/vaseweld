@@ -6,10 +6,21 @@ the user a message rather than a failed print.
 
 from __future__ import annotations
 
+import math
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-from .parser import GcodeFile, find_objects_info, parse_move, state_at, strip_comment, walk
+from .parser import (
+    GcodeFile,
+    Layer,
+    config_float,
+    find_objects_info,
+    parse_move,
+    state_at,
+    strip_comment,
+    walk,
+)
 
 # Quoted verbatim from PrusaSlicer's own validator (Print::validate).
 SINGLE_MATERIAL_MSG = (
@@ -33,6 +44,8 @@ _TOOL = re.compile(r"^\s*T(\d+)\s*$")
 _SKIRT_TYPE = re.compile(r"^\s*;\s*TYPE:\s*(.*?)\s*$", re.IGNORECASE)
 _POLYGON = re.compile(r'"polygon"\s*:\s*\[(.*?)\]\]', re.DOTALL)
 _PLACEMENT_TOLERANCE_MM = 0.05
+_Z_TOLERANCE_MM = 0.005
+_NON_LAYER_HEIGHT_FIELDS = tuple(field for field in COMPARED_FIELDS if field != "layer_height")
 
 
 class CompatError(Exception):
@@ -136,8 +149,90 @@ def _label(gcode: GcodeFile) -> str:
     return gcode.path.name
 
 
-def check_compatible(a: GcodeFile, b: GcodeFile) -> None:
-    """Raise CompatError unless the two files describe the same single-material plate."""
+def _snap_layer(gcode: GcodeFile, cut_z: float) -> Layer | None:
+    """Return the highest layer at or below ``cut_z`` when ``cut_z`` is in weldable range."""
+    if not math.isfinite(cut_z) or len(gcode.layers) < 2:
+        return None
+    lowest, highest = gcode.layers[1].z, gcode.layers[-1].z
+    if not (lowest - 1e-9 <= cut_z <= highest + 1e-9):
+        return None
+    return [layer for layer in gcode.layers if layer.z <= cut_z + 1e-9][-1]
+
+
+def local_layer_height(gcode: GcodeFile, cut_z: float) -> float | None:
+    """Actual layer step immediately below the layer snapped to ``cut_z``."""
+    layer = _snap_layer(gcode, cut_z)
+    if layer is not None and layer.index >= 2:
+        return layer.z - gcode.layers[layer.index - 2].z
+    configured = config_float(gcode.config, "layer_height", 0.0)
+    return configured if configured > 0 else None
+
+
+def transition_band(gcode: GcodeFile, cut_z: float, half_width: float) -> list[float]:
+    """Layer Z values falling inside the transition band ``[cut_z - h, cut_z + h]``."""
+    low = cut_z - half_width - _Z_TOLERANCE_MM
+    high = cut_z + half_width + _Z_TOLERANCE_MM
+    return [layer.z for layer in gcode.layers if low <= layer.z <= high]
+
+
+def _format_zs(zs: Sequence[float]) -> str:
+    return "[" + ", ".join(f"{z:.3f}" for z in zs) + "]"
+
+
+def check_transition_band_compatible(
+    a: GcodeFile, b: GcodeFile, cut_zs: Sequence[float]
+) -> None:
+    """Enforce Z-ladder compatibility inside ``[cut_z - h, cut_z + h]`` for every cut.
+
+    Adaptive or variable layer heights outside the transition band are permitted so
+    slicers can vary layer height away from the weld without blocking the splice.
+    """
+    cfg_a, cfg_b = a.config.get("layer_height"), b.config.get("layer_height")
+    cfg_detail = ""
+    if cfg_a is not None and cfg_b is not None and normalise("layer_height", cfg_a) != normalise(
+        "layer_height", cfg_b
+    ):
+        cfg_detail = f" (configured layer_height: {_label(a)} = {cfg_a!r}, {_label(b)} = {cfg_b!r})"
+
+    for cut_z in cut_zs:
+        snap_a, snap_b = _snap_layer(a, cut_z), _snap_layer(b, cut_z)
+        if snap_a is None or snap_b is None:
+            continue
+        if abs(snap_a.z - snap_b.z) > _Z_TOLERANCE_MM:
+            raise CompatError(
+                f"transition-band 'layer_height' / Z-ladder mismatch at Z={cut_z:.3f}: "
+                f"{_label(a)} snaps to Z={snap_a.z:.3f} while {_label(b)} snaps to "
+                f"Z={snap_b.z:.3f}{cfg_detail}. "
+                "Layer heights must match inside the weld transition band."
+            )
+
+        h_a = snap_a.z - a.layers[snap_a.index - 2].z
+        h_b = snap_b.z - b.layers[snap_b.index - 2].z
+        half_width = max(h_a, h_b)
+        center = snap_a.z
+        band_a = transition_band(a, center, half_width)
+        band_b = transition_band(b, center, half_width)
+        if len(band_a) != len(band_b) or any(
+            abs(za - zb) > _Z_TOLERANCE_MM for za, zb in zip(band_a, band_b)
+        ):
+            raise CompatError(
+                f"transition-band 'layer_height' / Z-ladder mismatch around Z={center:.3f} "
+                f"(band [{center - half_width:.3f}, {center + half_width:.3f}]): "
+                f"{_label(a)} has {_format_zs(band_a)}, {_label(b)} has {_format_zs(band_b)}"
+                f"{cfg_detail}. "
+                "Layer heights must match inside the weld transition band."
+            )
+
+
+def check_compatible(
+    a: GcodeFile, b: GcodeFile, *, cut_zs: Sequence[float] | None = None
+) -> None:
+    """Raise CompatError unless the two files describe the same single-material plate.
+
+    When ``cut_zs`` is supplied, global ``layer_height`` matching is relaxed in favor
+    of strict Z-ladder compatibility inside each cut's transition band
+    ``[cut_z - h, cut_z + h]``, permitting adaptive layer heights outside the band.
+    """
     for gcode in (a, b):
         tools = tools_used(gcode)
         if len(tools) > 1:
@@ -152,7 +247,11 @@ def check_compatible(a: GcodeFile, b: GcodeFile) -> None:
                 f"{SINGLE_OBJECT_MSG}"
             )
 
-    for key in COMPARED_FIELDS:
+    if cut_zs is not None:
+        check_transition_band_compatible(a, b, cut_zs)
+
+    fields = _NON_LAYER_HEIGHT_FIELDS if cut_zs is not None else COMPARED_FIELDS
+    for key in fields:
         left, right = a.config.get(key), b.config.get(key)
         if left is None and right is None:
             continue

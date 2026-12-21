@@ -185,3 +185,30 @@ def test_standalone_gcode_3mf_weld_check_and_preview(tmp_path):
     assert p_s.returncode == 0, p_s.stderr
     assert p_p.returncode == 0, p_p.stderr
     assert prev_s.read_bytes() == prev_p.read_bytes()
+
+
+def test_standalone_bgcode_and_scarf_pa_match_package(tmp_path):
+    standalone_out = tmp_path / "standalone.bgcode"
+    package_out = tmp_path / "package.bgcode"
+    args = [
+        "weld",
+        "--normal",
+        str(fixture("binary_6mm.bgcode")),
+        "--vase",
+        str(fixture("binary_vase_6mm.bgcode")),
+        "--at",
+        "3.0",
+        "--scarf-length",
+        "12",
+        "--pressure-advance",
+        "0.04",
+    ]
+    first, second = _run_both([*args, "-o", str(standalone_out)], [*args, "-o", str(package_out)])
+    assert first.returncode == 0, first.stderr
+    assert second.returncode == 0, second.stderr
+    assert standalone_out.read_bytes() == package_out.read_bytes()
+    assert standalone_out.read_bytes()[:4] == b"GCDE"
+
+    chk_s, chk_p = _run_both(["check", str(standalone_out)], ["check", str(package_out)])
+    assert chk_s.returncode == chk_p.returncode == 0
+    assert chk_s.stdout == chk_p.stdout

@@ -19,9 +19,10 @@ import statistics
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import numpy as np
-from PIL import Image
+if TYPE_CHECKING:
+    from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
@@ -164,6 +165,9 @@ def render_plan(
     traces: list[Trace], *, pixels_per_mm: float = 34.0, margin: float = 1.0, label: str = ""
 ) -> Image.Image:
     """Draw one layer from above, every bead at its true width."""
+    import numpy as np
+    from PIL import Image
+
     xs = [v for t in traces for v in (t.x0, t.x1)]
     ys = [v for t in traces for v in (t.y0, t.y1)]
     x_low, x_high = min(xs) - margin, max(xs) + margin
@@ -204,7 +208,7 @@ def render_plan(
 
 
 def _caption_plan(picture: Image.Image, label: str) -> Image.Image:
-    from PIL import ImageDraw, ImageFont
+    from PIL import Image, ImageDraw, ImageFont
 
     try:
         font = ImageFont.truetype("segoeui.ttf", 15)
@@ -228,6 +232,9 @@ def render(
     label: str = "",
 ) -> Image.Image:
     """Draw the wall in section: radius across, height up, beads to scale."""
+    import numpy as np
+    from PIL import Image
+
     window = [b for b in beads if z_low - b.height <= b.z <= z_high]
     if not window:
         raise SystemExit(f"no beads between Z {z_low} and {z_high}")
@@ -278,7 +285,7 @@ def render(
 
 
 def _caption(picture: Image.Image, label: str, cut_z: float) -> Image.Image:
-    from PIL import ImageDraw, ImageFont
+    from PIL import Image, ImageDraw, ImageFont
 
     try:
         font = ImageFont.truetype("segoeui.ttf", 15)
@@ -296,6 +303,8 @@ def _caption(picture: Image.Image, label: str, cut_z: float) -> Image.Image:
 
 
 def side_by_side(panels: list[Image.Image], gap: int = 26) -> Image.Image:
+    from PIL import Image
+
     width = sum(p.width for p in panels) + gap * (len(panels) - 1)
     height = max(p.height for p in panels)
     out = Image.new("RGB", (width, height), BACKGROUND)
@@ -318,6 +327,129 @@ def layer_report(beads: list[Bead], cut_layer: int, span: int = 4) -> list[tuple
     return rows
 
 
+@dataclass(slots=True)
+class SeamMetrics:
+    """Quantitative extrusion-discontinuity and seam-bump metrics for a transition layer."""
+
+    layer: int
+    segments: int
+    nominal_flow: float  # median mm filament / mm XY travel on the reference layer
+    entry_flow_step: float  # normalized jump at seam entry (or exit for ramp-out)
+    max_flow_step: float  # largest adjacent normalized flow step across the transition
+    peak_overfill: float  # peak ratio of normalized flow to normalized local Z clearance
+    mean_early_overfill: float  # mean clearance-normalized overfill over the first 25% arc length
+    lag_tracking_rmse: float  # RMSE of deposited flow under first-order nozzle pressure lag
+
+
+def seam_metrics(
+    gcode: GcodeFile,
+    layer_index: int,
+    *,
+    nozzle_lag: float = 0.04,
+    ramp_in: bool = True,
+    target_flows: list[float] | None = None,
+) -> SeamMetrics:
+    """Measure extrusion discontinuity, gap-relative seam bump, and pressure-lag error.
+
+    Models a first-order molten-plastic nozzle pressure chamber with time constant
+    ``nozzle_lag`` seconds so pressure-advance compensation can be verified directly
+    against deposited bead continuity.
+    """
+    layer = gcode.layers[layer_index - 1]
+    z_base = gcode.layers[layer_index - 2].z if layer_index >= 2 else 0.0
+    h_nom = (
+        layer.z - z_base
+        if layer_index >= 2 and layer.z > z_base
+        else config_float(gcode.config, "layer_height", 0.2)
+    )
+
+    # Measure steady-state nominal extrusion rate (mm E / mm XY) from an adjacent steady layer.
+    ref_idx = (
+        layer_index
+        if ramp_in and layer_index < len(gcode.layers)
+        else max(0, layer_index - 2)
+    )
+    ref_layer = gcode.layers[ref_idx]
+    ref_cursor = state_at(gcode, ref_layer.start)
+    ref_rates = [
+        step.delta / step.dist
+        for step in walk(gcode.layer_lines(ref_layer), ref_cursor)
+        if step.kind == "move" and step.delta is not None and step.delta > 0 and step.dist > 0
+    ]
+
+    cursor = state_at(gcode, layer.start)
+    z_cur = z_base
+    segs: list[tuple[float, float, float, float]] = []
+    for step in walk(gcode.layer_lines(layer), cursor):
+        if step.kind != "move":
+            continue
+        move = parse_move(step.line)
+        if move is not None and move.z is not None:
+            z_cur = move.z
+        if step.delta is not None and step.delta >= 0 and step.dist > 0:
+            feed = cursor.f if cursor.f and cursor.f > 0 else 1200.0
+            segs.append((step.dist, step.delta, z_cur, feed))
+
+    if not segs:
+        return SeamMetrics(layer_index, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+
+    rates = [delta / dist for dist, delta, _, _ in segs]
+    positive_rates = [r for r in rates if r > 0]
+    q_nom = (
+        statistics.median(ref_rates)
+        if ref_rates
+        else (statistics.median(positive_rates) if positive_rates else 0.0)
+    )
+    if q_nom <= 0:
+        return SeamMetrics(layer_index, len(segs), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+
+    entry_step = rates[0] / q_nom if ramp_in else rates[-1] / q_nom
+    adj_steps = [abs(rates[i] - rates[i - 1]) / q_nom for i in range(1, len(rates))]
+    max_step = max([entry_step, *adj_steps])
+
+    overfills: list[float] = []
+    for (dist, delta, z_val, _), rate in zip(segs, rates):
+        gap = max(z_val - z_base, 0.01)
+        overfills.append((rate / q_nom) / (gap / h_nom))
+
+    early_count = max(1, len(overfills) // 4)
+    early_slice = overfills[:early_count] if ramp_in else overfills[-early_count:]
+
+    # First-order nozzle pressure lag simulation: tau * dQ_act/dt + Q_act = Q_cmd.
+    deposited_rates: list[float] = []
+    if nozzle_lag > 0:
+        ve_act = 0.0 if ramp_in else q_nom * (segs[0][3] / 60.0)
+        for dist, delta, _, feed in segs:
+            dt = dist / (feed / 60.0)
+            ve_cmd = delta / dt
+            decay = math.exp(-dt / nozzle_lag)
+            de_act = ve_cmd * dt + nozzle_lag * (ve_act - ve_cmd) * (1.0 - decay)
+            ve_act = ve_cmd + (ve_act - ve_cmd) * decay
+            deposited_rates.append(de_act / dist)
+    else:
+        deposited_rates = list(rates)
+
+    reference_profile = target_flows if target_flows is not None else rates
+    rmse = (
+        math.sqrt(
+            sum((dep - tgt) ** 2 for dep, tgt in zip(deposited_rates, reference_profile))
+            / len(deposited_rates)
+        )
+        / q_nom
+    )
+
+    return SeamMetrics(
+        layer=layer_index,
+        segments=len(segs),
+        nominal_flow=q_nom,
+        entry_flow_step=entry_step,
+        max_flow_step=max_step,
+        peak_overfill=max(overfills),
+        mean_early_overfill=statistics.mean(early_slice),
+        lag_tracking_rmse=rmse,
+    )
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("gcode", type=Path)
@@ -326,6 +458,13 @@ def main() -> None:
     ap.add_argument("--angle", type=float, default=30.0, help="where to saw the part, degrees")
     ap.add_argument("--span", type=float, default=1.0, help="mm shown above and below the weld")
     ap.add_argument("--plan", action="store_true", help="draw the weld layer from above")
+    ap.add_argument("--metrics", action="store_true", help="print quantitative seam metrics")
+    ap.add_argument(
+        "--nozzle-lag",
+        type=float,
+        default=0.04,
+        help="first-order nozzle compliance time constant in seconds for --metrics",
+    )
     ap.add_argument("--compare", type=Path, help="a second file to draw beside the first")
     ap.add_argument("--labels", default="", help="comma separated panel captions")
     ap.add_argument("-o", "--out", type=Path)
@@ -340,6 +479,17 @@ def main() -> None:
         for layer, width, count in layer_report(beads, args.cut_layer):
             mark = "  <- weld" if layer == args.cut_layer else ""
             print(f"  {layer:6d} {width:16.3f} mm {count:7d}{mark}")
+
+    if args.metrics and args.cut_layer:
+        m = seam_metrics(gcode, args.cut_layer, nozzle_lag=args.nozzle_lag)
+        print(
+            f"\nseam metrics (layer {m.layer}, {m.segments} segments, tau={args.nozzle_lag:g}s):\n"
+            f"  entry flow step:     {m.entry_flow_step:.3f}x nominal\n"
+            f"  max flow step:       {m.max_flow_step:.3f}x nominal\n"
+            f"  peak gap overfill:   {m.peak_overfill:.2f}x\n"
+            f"  early gap overfill:  {m.mean_early_overfill:.2f}x\n"
+            f"  pressure-lag RMSE:   {m.lag_tracking_rmse:.4f}x nominal"
+        )
 
     if args.out:
         labels = [part.strip() for part in args.labels.split(",")] if args.labels else []
