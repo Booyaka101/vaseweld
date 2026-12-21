@@ -1824,8 +1824,20 @@ def check_transition_band_compatible(
 
     for cut_z in cut_zs:
         snap_a, snap_b = _snap_layer(a, cut_z), _snap_layer(b, cut_z)
-        if snap_a is None or snap_b is None:
+        if snap_a is None and snap_b is None:
             continue
+        if snap_a is None or snap_b is None:
+            missing = a if snap_a is None else b
+            present = b if snap_a is None else a
+            snap_present = snap_b if snap_a is None else snap_a
+            assert snap_present is not None
+            raise CompatError(
+                f"transition-band 'layer_height' / Z-ladder mismatch at Z={cut_z:.3f}: "
+                f"{_label(present)} snaps to Z={snap_present.z:.3f} while {_label(missing)} "
+                f"has no layer at Z={cut_z:.3f} (range Z {missing.layers[0].z:.3f} to "
+                f"{missing.layers[-1].z:.3f}){cfg_detail}. "
+                "Both files must span the weld transition band."
+            )
         if abs(snap_a.z - snap_b.z) > _Z_TOLERANCE_MM:
             raise CompatError(
                 f"transition-band 'layer_height' / Z-ladder mismatch at Z={cut_z:.3f}: "
@@ -1875,10 +1887,10 @@ def check_compatible(
                 f"{SINGLE_OBJECT_MSG}"
             )
 
-    if cut_zs is not None:
+    if cut_zs:
         check_transition_band_compatible(a, b, cut_zs)
 
-    fields = _NON_LAYER_HEIGHT_FIELDS if cut_zs is not None else COMPARED_FIELDS
+    fields = _NON_LAYER_HEIGHT_FIELDS if cut_zs else COMPARED_FIELDS
     for key in fields:
         left, right = a.config.get(key), b.config.get(key)
         if left is None and right is None:
