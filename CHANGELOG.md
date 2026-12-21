@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.9.0
+
+- **Native Prusa Binary G-code (`.bgcode`) writer with deflate, MeatPack, and CRC32.**
+  `src/vaseweld/bgcode.py` now implements `meatpack_encode()` and `encode()` matching the
+  Prusa Binary G-code v1 specification (`GCDE` header, version 1, CRC32 checksum type,
+  File/Print/Slicer metadata blocks, chunked G-code blocks with deflate compression and
+  MeatPack encoding, and exact per-block CRC32 checksums). `meatpack()` also decodes raw
+  UTF-8 bytes cleanly so non-ASCII comments round-trip intact. `weld`, `auto`, and in-place
+  slicer post-processing hooks now write `.bgcode` outputs atomically via
+  `atomic_write_bytes()`.
+- **Local transition-band-only Z-ladder compatibility.** `compat.py` adds
+  `local_layer_height()`, `transition_band()`, and `check_transition_band_compatible()`.
+  When `cut_zs` are provided to `check_compatible()`, global `layer_height` matching is
+  relaxed so adaptive or variable layer heights outside `[cut_z - h, cut_z + h]` are
+  permitted while Z-ladder alignment inside every cut's transition band is strictly
+  enforced. `_seam_step_warning()` now compares against the top slice's actual local step
+  at the cut.
+- **Opt-in tapered scarf-joint Z/E ramp and arc-length volumetric pressure advance.**
+  Added `--scarf-length MM` (`scarf_length`) and `--pressure-advance SECONDS`
+  (`pressure_advance`) to `weld` and `auto` (both default to `0.0`, preserving
+  byte-identical output when disabled). Across transition layers, scarf-joint tapering
+  applies a C1 smoothstep Z/E ramp while maintaining strict Z monotonicity, and volumetric
+  pressure-advance pre-compensates `K * (v_E_i - v_E_{i-1})` to cancel first-order nozzle
+  pressure lag.
+- **Quantitative seam metrics in `sim/deposit.py`.** Added `SeamMetrics`, `seam_metrics()`,
+  and `--metrics` / `--nozzle-lag` CLI flags (with lazy `numpy`/`PIL` imports for pure-stdlib
+  metric analysis), verifying sharply reduced entry/max flow discontinuity, gap-relative
+  seam overfill, and first-order nozzle-lag tracking RMSE.
+- Regenerated standalone `vaseweld.py` for v1.9.0 and added 55 new regression, round-trip,
+  adaptive-layer, standalone, and quantitative physics tests.
+
 ## 1.8.0
 
 - **`vaseweld auto` now drives OrcaSlicer and BambuStudio in addition to PrusaSlicer.**
