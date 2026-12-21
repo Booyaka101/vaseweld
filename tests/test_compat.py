@@ -184,3 +184,24 @@ def test_multi_cut_transition_band_enforces_every_cut(tmp_path):
     check_transition_band_compatible(ok_normal, vase, [3.0, 4.6])
     with pytest.raises(CompatError, match="4.600"):
         check_transition_band_compatible(bad_normal, vase, [3.0, 4.6])
+
+
+def test_empty_cut_zs_falls_back_to_global_layer_height_check(tmp_path):
+    normal = _synthetic_gcode(tmp_path, "a.gcode", [0.2, 0.4, 0.6, 0.8, 1.0], layer_height="0.2")
+    vase = _synthetic_gcode(tmp_path, "b.gcode", [0.2, 0.5, 0.8, 1.1, 1.4], layer_height="0.3")
+    with pytest.raises(CompatError, match="'layer_height'"):
+        check_compatible(normal, vase, cut_zs=[])
+
+
+def test_one_sided_out_of_range_cut_z_is_refused(tmp_path):
+    short_normal = _synthetic_gcode(
+        tmp_path, "short.gcode", [0.2, 0.4, 0.6, 0.8, 1.0], layer_height="0.2"
+    )
+    tall_vase = _synthetic_gcode(
+        tmp_path,
+        "tall.gcode",
+        [0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0],
+        layer_height="0.2",
+    )
+    with pytest.raises(CompatError, match="no layer at Z=1.600"):
+        check_compatible(short_normal, tall_vase, cut_zs=[1.6])
