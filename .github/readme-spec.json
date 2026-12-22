@@ -1,0 +1,146 @@
+{
+  "title": "vaseweld",
+  "repo_slug": "vaseweld",
+  "category": "3D PRINTING / G-CODE",
+  "meta_right": "v1.9.0 · PYTHON 3.10+ · MIT",
+  "tagline": "Weld normal and spiral vase G-code slices at any Z height. Zero runtime deps, three slicers supported.",
+  "schematic": "cad",
+  "status": "ok",
+  "metrics": [
+    [
+      "SLICERS",
+      "Prusa / Orca / Bambu"
+    ],
+    [
+      "FORMATS",
+      ".gcode .bgcode .3mf"
+    ],
+    [
+      "RUNTIME DEPS",
+      "0 (stdlib + .exe)"
+    ],
+    [
+      "PYPI DOWNLOADS",
+      "206 / wk"
+    ]
+  ],
+  "buttons": [
+    {
+      "label": "OPEN LIVE DEMO",
+      "primary": true
+    },
+    {
+      "label": "RELEASE v1.9.0",
+      "primary": false
+    },
+    {
+      "label": "INSTALL ON PYPI",
+      "primary": false
+    }
+  ],
+  "pipeline": [
+    {
+      "title": "Slice / Load",
+      "lines": [
+        "Normal + spiral passes",
+        "gcode / bgcode / 3mf"
+      ]
+    },
+    {
+      "title": "Parse & Verify",
+      "lines": [
+        "Key layers by Z height",
+        "Transition-band check"
+      ]
+    },
+    {
+      "title": "Weld Seam",
+      "lines": [
+        "Convert to relative E",
+        "Flow ramp & retract"
+      ],
+      "accent": true
+    },
+    {
+      "title": "Recompute Totals",
+      "lines": [
+        "Filament & M73 timing",
+        "Klipper & header meta"
+      ]
+    },
+    {
+      "title": "Emit & Check",
+      "lines": [
+        "Atomic write + CRC/MD5",
+        "check / preview HTML"
+      ]
+    }
+  ],
+  "telemetry_chart": {
+    "subtitle": "KLIPPER BATCH SIM / README PROOF",
+    "rows": [
+      {
+        "label": "vaseweld seam flow",
+        "pct": 0.802,
+        "value": "80.2% (0.80 ramp)",
+        "tone": "forest"
+      },
+      {
+        "label": "vaseweld wall width",
+        "pct": 0.944,
+        "value": "0.425 / 0.450 mm",
+        "tone": "forest"
+      },
+      {
+        "label": "hand splice travel",
+        "pct": 1.0,
+        "value": "12.522 mm (scar)",
+        "tone": "accent"
+      },
+      {
+        "label": "vaseweld travel hop",
+        "pct": 0.05,
+        "value": "0.500 mm (clean)",
+        "tone": "forest"
+      }
+    ]
+  },
+  "demo": {
+    "title": "vaseweld · bash",
+    "lines": [
+      {
+        "kind": "cmd",
+        "text": "vaseweld weld --normal base.gcode --vase body.gcode --at 6.2 --at 30.2 -o hybrid.gcode"
+      },
+      {
+        "kind": "out",
+        "text": "cuts snapped to Z=6.200 (layer 31), Z=30.200 (layer 151)"
+      },
+      {
+        "kind": "dim",
+        "text": "normal: 1-30 (0.200-6.000) | vase: 31-150 (6.200-30.000) | normal: 151-200 (30.200-40.000)"
+      },
+      {
+        "kind": "accent",
+        "text": "transition ramp: 0.80 -> 1.00 over layer 31 | 1.00 -> 0.25 over layer 150"
+      },
+      {
+        "kind": "out",
+        "text": "wrote hybrid.gcode (45013 lines)"
+      },
+      {
+        "kind": "cmd",
+        "text": "vaseweld check hybrid.gcode"
+      },
+      {
+        "kind": "ok",
+        "text": "OK: Z monotonic, E coherent (relative), retractions balanced, 1 temperature timeline"
+      }
+    ]
+  },
+  "telemetry": {
+    "github_release": true,
+    "pypi": "vaseweld",
+    "downloads_metric_index": 3
+  }
+}
