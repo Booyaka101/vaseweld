@@ -137,8 +137,8 @@ def test_repack_gcode_3mf_updates_gcode_md5_slice_info_and_preserves_members(tmp
     repack_gcode_3mf(template, welded_text, out, plate=1, filament_mm=12345.0, filament_g=36.75)
 
     expected_bytes = welded_text.encode("utf-8")
-    expected_md5 = hashlib.md5(expected_bytes).hexdigest()
-    assert len(expected_md5) == 32 and expected_md5 == expected_md5.lower()
+    expected_md5 = hashlib.md5(expected_bytes).hexdigest().upper()
+    assert len(expected_md5) == 32 and expected_md5 == expected_md5.upper()
 
     with zipfile.ZipFile(out) as archive:
         names = set(archive.namelist())
@@ -181,7 +181,7 @@ def test_repack_gcode_3mf_in_place_replaces_atomically(tmp_path):
     with zipfile.ZipFile(target) as archive:
         assert archive.read("Metadata/plate_1.gcode") == b"; replaced\n"
         assert archive.read("Metadata/plate_1.gcode.md5").decode("ascii") == (
-            hashlib.md5(b"; replaced\n").hexdigest()
+            hashlib.md5(b"; replaced\n").hexdigest().upper()
         )
         assert archive.read("Metadata/plate_1.png") == _FAKE_THUMBNAIL
 
@@ -353,7 +353,7 @@ def test_cli_weld_check_layers_preview_roundtrip_on_gcode_3mf(tmp_path, capsys):
     with zipfile.ZipFile(hybrid_3mf) as archive:
         gcode_bytes = archive.read("Metadata/plate_1.gcode")
         md5_stored = archive.read("Metadata/plate_1.gcode.md5").decode("ascii")
-        assert md5_stored == hashlib.md5(gcode_bytes).hexdigest()
+        assert md5_stored == hashlib.md5(gcode_bytes).hexdigest().upper()
         assert archive.read("Metadata/plate_1.png") == _FAKE_THUMBNAIL
 
     # check, check --json, layers, and preview all read hybrid.gcode.3mf directly
@@ -472,7 +472,7 @@ def test_cli_multi_plate_selection_for_check_layers_preview_and_weld(tmp_path, c
         p2_bytes = archive.read("Metadata/plate_2.gcode")
         assert b"; vaseweld " in p2_bytes
         assert archive.read("Metadata/plate_2.gcode.md5").decode("ascii") == (
-            hashlib.md5(p2_bytes).hexdigest()
+            hashlib.md5(p2_bytes).hexdigest().upper()
         )
 
     code, out_lines, _ = _run(["check", str(out), "--plate", "2"], capsys)
@@ -542,7 +542,7 @@ def test_auto_orca_slices_two_passes_patches_json_and_repacks_gcode_3mf(
     with zipfile.ZipFile(out) as archive:
         raw = archive.read("Metadata/plate_1.gcode")
         assert archive.read("Metadata/plate_1.gcode.md5").decode("ascii") == (
-            hashlib.md5(raw).hexdigest()
+            hashlib.md5(raw).hexdigest().upper()
         )
         assert archive.read("Metadata/plate_1.png") == _FAKE_THUMBNAIL
 
@@ -928,5 +928,94 @@ def test_cli_weld_in_place_hook_on_gcode_3mf(tmp_path, capsys):
         raw = archive.read("Metadata/plate_1.gcode")
         assert b"; vaseweld " in raw
         assert archive.read("Metadata/plate_1.gcode.md5").decode("ascii") == (
-            hashlib.md5(raw).hexdigest()
+            hashlib.md5(raw).hexdigest().upper()
         )
+
+
+def test_cli_weld_3mf_output_reports_missing_corrupt_or_unsliced_input(tmp_path, capsys):
+    vase = fixture("orcaslicer_vase_40mm.gcode")
+    out = tmp_path / "out.gcode.3mf"
+
+    code, _, stderr = _run(
+        [
+            "weld",
+            "--normal",
+            str(tmp_path / "missing.gcode.3mf"),
+            "--vase",
+            str(vase),
+            "--at",
+            "12.4",
+            "-o",
+            str(out),
+        ],
+        capsys,
+    )
+    assert code == EXIT_USAGE
+    assert "no such file" in stderr[0]
+
+    corrupt = tmp_path / "corrupt.gcode.3mf"
+    corrupt.write_bytes(b"PK\x03\x04corrupted")
+    code, _, stderr = _run(
+        ["weld", "--normal", str(corrupt), "--vase", str(vase), "--at", "12.4", "-o", str(out)],
+        capsys,
+    )
+    assert code == EXIT_USAGE
+    assert "not a readable 3MF" in stderr[0]
+
+    unsliced = orca_project_3mf(tmp_path, "unsliced.3mf")
+    code, _, stderr = _run(
+        ["weld", "--normal", str(unsliced), "--vase", str(vase), "--at", "12.4", "-o", str(out)],
+        capsys,
+    )
+    assert code == EXIT_USAGE
+    assert "no sliced plate G-code found" in stderr[0]
+
+
+def test_auto_bare_stl_defers_owned_key_check_until_slicer_flavor_is_known(
+    fake_orca_slicer, tmp_path, capsys
+):
+    custom_bin = tmp_path / "bin" / "my-slicer.exe"
+    custom_bin.write_text("stand-in\n", encoding="utf-8")
+    fake_orca_slicer.path = custom_bin
+    out = tmp_path / "out.gcode.3mf"
+
+    # thin_walls is Prusa-owned, not Orca-owned; a bare STL with an opaque binary name
+    # must not be rejected as a PrusaSlicer setting before --help reveals OrcaSlicer.
+    code, _, _ = _run(
+        [
+            "auto",
+            str(example("cylinder_6mm.stl")),
+            "--slicer-path",
+            str(custom_bin),
+            "--set",
+            "thin_walls=0",
+            "--at",
+            "12.4",
+            "-o",
+            str(out),
+        ],
+        capsys,
+    )
+    assert code == EXIT_OK
+    assert fake_orca_slicer.patched_configs[0]["thin_walls"] == "0"
+
+    # An Orca-owned key is still refused after probe_slicer, before either slicing pass runs.
+    fake_orca_slicer.calls.clear()
+    code, _, stderr = _run(
+        [
+            "auto",
+            str(example("cylinder_6mm.stl")),
+            "--slicer-path",
+            str(custom_bin),
+            "--set",
+            "wall_loops=3",
+            "--at",
+            "12.4",
+            "-o",
+            str(tmp_path / "blocked.gcode.3mf"),
+        ],
+        capsys,
+    )
+    assert code == EXIT_USAGE
+    assert "own between" in stderr[0]
+    assert fake_orca_slicer.slices == []

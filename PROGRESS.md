@@ -1,10 +1,34 @@
 # PROGRESS
 
-vaseweld 1.7.0:
+vaseweld 1.9.1:
 `pip install vaseweld`, or
-[the release](https://github.com/Booyaka101/vaseweld/releases/tag/v1.7.0) for the exe and the
+[the release](https://github.com/Booyaka101/vaseweld/releases/tag/v1.9.1) for the exe and the
 standalone script. Demo at https://booyaka101.github.io/vaseweld/. Announced on
 [PrusaSlicer #3204](https://github.com/prusa3d/PrusaSlicer/issues/3204#issuecomment-5551899954).
+
+## 1.8.0, 1.9.0, and 1.9.1
+
+- **1.8.0**: Added `src/vaseweld/threemf.py` for native `.gcode.3mf` read/write across `weld`,
+  `auto`, `check`, `layers`, and `preview`, plus OrcaSlicer and BambuStudio support in `auto`
+  (`--slicer {auto,prusa,orca,bambu}`, `--plate N`, `Metadata/project_settings.config` patching,
+  `Metadata/model_settings.config` preflight, `--load-settings`/`--load-filaments` JSON profiles,
+  and zip-bomb guards).
+- **1.9.0**: Added native Prusa Binary G-code (`.bgcode`) writing (deflate, MeatPack, CRC32),
+  transition-band-only Z-ladder compatibility for adaptive layer heights outside `[cut_z - h, cut_z + h]`,
+  opt-in `--scarf-length` and `--pressure-advance` transition ramps, and quantitative seam metrics
+  in `sim/deposit.py`.
+- **1.9.1**: Fixed three issues found auditing the OrcaSlicer/BambuStudio `.gcode.3mf` implementation
+  against upstream `bbs_3mf.cpp` and CLI edge cases:
+  - `repack_gcode_3mf()` now writes 32-char uppercase hex MD5 digests (`%02X`, matching
+    OrcaSlicer/BambuStudio `bbs_3mf.cpp`) instead of lowercase.
+  - `weld` now parses `--normal` and `--vase` before choosing a `.gcode.3mf` template so missing,
+    corrupt, or unsliced `.3mf` inputs report their real read error.
+  - `auto` on a bare mesh with `--slicer auto` and an unhinted slicer path now defers
+    flavor-specific `--set` ownership checks until `probe_slicer` identifies the slicer flavor,
+    while still checking `KEY=VALUE` syntax immediately.
+  - Updated stale `Limitations` entries in `README.md` (`.bgcode` writing and transition-band
+    adaptive layer heights), added regression tests including a real child-process fake OrcaSlicer
+    test for standalone `vaseweld.py auto`, and regenerated `vaseweld.py`.
 
 1.5.0 is the thirteenth review pass and `--set`, both recorded at the end of the 1.4.0
 section below.
@@ -540,11 +564,13 @@ as [#issuecomment-5551899954](https://github.com/prusa3d/PrusaSlicer/issues/3204
   so it could suggest one: the lowest Z where the cross-section stops changing much, which is where
   a vase body can start without the spiral having to chase a shape. Print it as a hint first and
   only then consider `--at auto`, because a wrong automatic cut is worse than no automatic cut.
-  (`--set KEY=VALUE` was on this list and is done, above.)
-- **Drive OrcaSlicer and BambuStudio.** Both weld fine today, they just have to be sliced by hand.
-  Their CLIs take `--slice` plus a settings JSON rather than per-key flags, so the spiral companion
-  set becomes a JSON patch instead of seven arguments. Needs its own version gate and its own
-  fixtures.
+  (`--set KEY=VALUE`, OrcaSlicer/BambuStudio `auto`, and `.gcode.3mf` packaging are done, above.)
+- **Real OrcaSlicer/BambuStudio E2E test behind `VASEWELD_E2E=1`.** `test_auto.py` has a live
+  PrusaSlicer E2E test; add optional `VASEWELD_ORCA_SLICER` / `VASEWELD_BAMBU_STUDIO` live E2E
+  hooks for machines with those slicers installed.
+- **Per-plate `slice_info.config` time prediction update.** When `weld()` recomputes print time
+  from `M73` remaining times, propagate the updated duration into `Metadata/slice_info.config`'s
+  `<metadata key="prediction">` alongside `used_m` and `used_g`.
 - **A PrusaSlicer 3.x gate that means something.** The current one refuses on the series number
   because 3.0.0-alpha11 refactored the argument parser, which is honest but blunt. When a 3.x
   release exists, run the fixture matrix against it and either widen `VERIFIED_SERIES` or record

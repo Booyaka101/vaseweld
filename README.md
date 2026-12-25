@@ -12,10 +12,10 @@
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-1-light.svg">
     <img alt="Open Live Demo" src=".github/assets/btn-1-light.svg" height="34">
   </picture></a>&nbsp;&nbsp;
-  <a href="https://github.com/Booyaka101/vaseweld/releases/tag/v1.9.0"><picture>
+  <a href="https://github.com/Booyaka101/vaseweld/releases/tag/v1.9.1"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/btn-2-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-2-light.svg">
-    <img alt="Release v1.9.0" src=".github/assets/btn-2-light.svg" height="34">
+    <img alt="Release v1.9.1" src=".github/assets/btn-2-light.svg" height="34">
   </picture></a>&nbsp;&nbsp;
   <a href="https://pypi.org/project/vaseweld/"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/btn-3-dark.svg">
@@ -603,19 +603,18 @@ FAIL: 1 problem in broken.gcode
 
 These are out of scope for 1.0, not bugs:
 
-- Binary `.bgcode` can be read but not written. The output is plain text G-code (or a repacked
-  `.gcode.3mf` when welding or auto-slicing `.gcode.3mf` inputs).
 - Single object, single material. This is the same constraint PrusaSlicer's own validator enforces,
   and vaseweld quotes it back at you: "The Spiral Vase option can only be used when printing single
   material objects."
 - For PrusaSlicer, `vaseweld auto` is verified on 2.9.x (PrusaSlicer 3.x refactored its CLI and
   requires `--force-slicer-version`). OrcaSlicer and BambuStudio are driven via patched
-  `Metadata/project_settings.config` JSON and `--slice <plate> --export-3mf`.
+  `Metadata/project_settings.config` JSON and `--slice <plate> --export-3mf`, with repacked
+  `.gcode.3mf` packages carrying uppercase `%02X` MD5 checksums.
 - The printing time estimate can only be recomputed when the files carry `M73` remaining times,
   which PrusaSlicer emits only with "Supports remaining times" enabled. Otherwise the estimate is
   stripped.
-- Adaptive or variable layer height will make the two files disagree on layer Z. Slice both with a
-  fixed layer height.
+- Inside each weld's transition band `[cut_z - h, cut_z + h]`, the normal and spiral slices must
+  agree on layer Z. Adaptive or variable layer heights outside that band are permitted.
 
 </details>
 
@@ -628,7 +627,7 @@ cd vaseweld
 python -m pytest
 ```
 
-461 tests, no dependencies beyond pytest. One of them drives a real PrusaSlicer end to end and is
+464 tests, no dependencies beyond pytest. One of them drives a real PrusaSlicer end to end and is
 skipped unless you set `VASEWELD_E2E=1`, so a machine without the slicer still runs the rest.
 Everything else runs against real slicer output committed under `tests/fixtures/`, produced by
 driving PrusaSlicer 2.9.6, OrcaSlicer 2.4.2 and BambuStudio 02.08.02.61 from the command line over

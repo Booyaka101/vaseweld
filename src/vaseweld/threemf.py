@@ -1,7 +1,7 @@
 """Read, patch, and repack OrcaSlicer / BambuStudio .3mf and .gcode.3mf containers.
 
 A sliced ``.gcode.3mf`` is a ZIP archive holding the project geometry and
-settings alongside ``Metadata/plate_<N>.gcode``, its lowercase hex MD5 in
+settings alongside ``Metadata/plate_<N>.gcode``, its uppercase hex MD5 in
 ``Metadata/plate_<N>.gcode.md5``, thumbnails, and ``Metadata/slice_info.config``.
 Everything here uses Python's standard library only.
 """
@@ -390,7 +390,8 @@ def repack_gcode_3mf(
     src = Path(template_3mf)
     dst = Path(dest_path)
     gcode_bytes = welded_text.encode("utf-8")
-    md5_hex = hashlib.md5(gcode_bytes).hexdigest()
+    # OrcaSlicer and BambuStudio format plate_<N>.gcode.md5 with "%02X" (bbs_3mf.cpp).
+    md5_hex = hashlib.md5(gcode_bytes).hexdigest().upper()
 
     replacements: dict[str, bytes] = {
         f"Metadata/plate_{plate}.gcode": gcode_bytes,
