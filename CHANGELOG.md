@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.9.1
+
+- **Uppercase MD5 checksums in repacked `.gcode.3mf` packages.** `repack_gcode_3mf()`
+  now writes 32-character uppercase hex digests to `Metadata/plate_<N>.gcode.md5`,
+  matching OrcaSlicer and BambuStudio's `%02X` formatting in `bbs_3mf.cpp`.
+- **Honest error reporting for bad `.gcode.3mf` inputs in `weld`.** Parse `--normal`
+  and `--vase` before selecting a `.gcode.3mf` output template so missing, corrupt, or
+  unsliced `.3mf` inputs report their real read error instead of complaining that no
+  `.gcode.3mf` template was provided.
+- **Defer flavor-specific `--set` ownership checks on bare meshes.** When `vaseweld auto`
+  runs with `--slicer auto` on a bare `.stl`/`.step` and an unhinted slicer path, validate
+  `KEY=VALUE` syntax immediately and check pass-owned keys once `probe_slicer` identifies
+  the slicer flavor, so OrcaSlicer/BambuStudio setups are not rejected by PrusaSlicer's
+  owned-key list.
+- Added regression tests covering uppercase MD5 digests, missing/corrupt/unsliced `.3mf`
+  errors, deferred flavor `--set` checks, and standalone `vaseweld.py auto` driving a
+  real cross-platform child-process fake OrcaSlicer runner. Updated stale `Limitations`
+  entries in `README.md` and regenerated `vaseweld.py`.
+
 ## 1.9.0
 
 - **Native Prusa Binary G-code (`.bgcode`) writer with deflate, MeatPack, and CRC32.**

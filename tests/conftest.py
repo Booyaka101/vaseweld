@@ -340,7 +340,7 @@ def sliced_gcode_3mf(
             raw = src.read_bytes() if isinstance(src, Path) else src.encode("utf-8")
             archive.writestr(f"Metadata/plate_{plate_id}.gcode", raw)
             if with_md5:
-                md5_hex = hashlib.md5(raw).hexdigest()
+                md5_hex = hashlib.md5(raw).hexdigest().upper()
                 archive.writestr(f"Metadata/plate_{plate_id}.gcode.md5", md5_hex.encode("ascii"))
         if slice_info:
             archive.writestr(

@@ -396,9 +396,9 @@ def _run_weld(args: argparse.Namespace, out: "object") -> int:
     _validate_flow("--finish-flow", args.finish_flow)
     _validate_transition_options(args.pressure_advance, args.scarf_length)
     normal_path, vase_path, output = _resolve_inputs(args)
-    template_3mf = _pick_3mf_template(output, normal_path, vase_path)
     normal = parse_file(normal_path, plate=args.plate)
     vase = parse_file(vase_path, plate=args.plate)
+    template_3mf = _pick_3mf_template(output, normal_path, vase_path)
     repack_plate = selected_plate(template_3mf, args.plate) if template_3mf is not None else None
     return _weld_files(
         args, out, normal, vase, output, template_3mf=template_3mf, plate=repack_plate
@@ -561,14 +561,14 @@ class _SliceDir:
 
 def _preliminary_flavor(
     requested: str, project_flavor: SlicerFlavor | None, slicer_path: Path | None
-) -> SlicerFlavor:
+) -> SlicerFlavor | None:
     if requested != "auto":
         return requested  # type: ignore[return-value]
     if project_flavor is not None:
         return project_flavor
     if slicer_path is not None:
-        return infer_flavor_from_path(slicer_path) or "prusa"
-    return "prusa"
+        return infer_flavor_from_path(slicer_path)
+    return None
 
 
 def _run_auto(args: argparse.Namespace, out: "object") -> int:

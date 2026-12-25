@@ -690,23 +690,24 @@ def unrecoverable_vase(config: dict[str, str], *, flavor: SlicerFlavor = "prusa"
     )
 
 
-def parse_setting(item: str, *, flavor: SlicerFlavor = "prusa") -> tuple[str, str]:
+def parse_setting(item: str, *, flavor: SlicerFlavor | None = "prusa") -> tuple[str, str]:
     """Validate and normalize ``KEY=VALUE`` for ``--set``, refusing pass-owned keys."""
     key, sep, value = item.partition("=")
     key = key.strip().replace("-", "_").lower()
     value = value.strip()
     if not sep or not key or not value:
         raise SlicerError(f"--set {item}: expected KEY=VALUE, like --set layer_height=0.25")
-    name = _FLAVOR_SPECS[flavor].name
+    name = _FLAVOR_SPECS[flavor].name if flavor is not None else "slicer"
     if not _SETTING_KEY.fullmatch(key):
         raise SlicerError(f"--set {item}: {key!r} is not a {name} setting name")
-    owned = OWNED_SETTINGS if flavor == "prusa" else ORCA_OWNED_SETTINGS
-    if key in owned:
-        raise SlicerError(
-            f"--set {item}: {key} is one of the settings the two passes have to own between "
-            "them, because spiral vase mode and its companions are applied per pass. Set it "
-            "in the profile, or in a --load config, rather than with --set."
-        )
+    if flavor is not None:
+        owned = OWNED_SETTINGS if flavor == "prusa" else ORCA_OWNED_SETTINGS
+        if key in owned:
+            raise SlicerError(
+                f"--set {item}: {key} is one of the settings the two passes have to own between "
+                "them, because spiral vase mode and its companions are applied per pass. Set it "
+                "in the profile, or in a --load config, rather than with --set."
+            )
     return key, value
 
 

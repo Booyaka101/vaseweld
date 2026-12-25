@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
+import os
 import subprocess
 import sys
 import textwrap
+import zipfile
 from pathlib import Path
 
-from conftest import fixture, sliced_gcode_3mf
+from conftest import fixture, orca_project_3mf, sliced_gcode_3mf
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -212,3 +215,83 @@ def test_standalone_bgcode_and_scarf_pa_match_package(tmp_path):
     chk_s, chk_p = _run_both(["check", str(standalone_out)], ["check", str(package_out)])
     assert chk_s.returncode == chk_p.returncode == 0
     assert chk_s.stdout == chk_p.stdout
+
+
+def test_standalone_auto_orca_runs_real_subprocess_slicer(tmp_path):
+    """Exercise standalone vaseweld.py auto against a real child-process fake OrcaSlicer."""
+    project = orca_project_3mf(tmp_path, "vase_orca.3mf", flavor="orca")
+    helper = tmp_path / "fake_orca_runner.py"
+    vase_path = str(fixture("orcaslicer_vase_40mm.gcode"))
+    normal_path = str(fixture("orcaslicer_normal_40mm.gcode"))
+    helper.write_text(
+        textwrap.dedent(
+            f"""\
+            import hashlib, json, sys, zipfile
+            from pathlib import Path
+
+            argv = sys.argv[1:]
+            if "--help" in argv:
+                print("OrcaSlicer-2.4.2: Usage: orca-slicer [ OPTIONS ] [ file.3mf ]")
+                raise SystemExit(0)
+
+            plate = int(argv[argv.index("--slice") + 1])
+            out_path = Path(argv[argv.index("--export-3mf") + 1])
+            src_path = Path(argv[-1])
+            with zipfile.ZipFile(src_path) as zf:
+                cfg = json.loads(zf.read("Metadata/project_settings.config").decode("utf-8"))
+                members = [(info, zf.read(info.filename)) for info in zf.infolist()]
+            is_vase = str(cfg.get("spiral_mode", "0")) == "1"
+            gcode_src = Path({vase_path!r}) if is_vase else Path({normal_path!r})
+            gcode = gcode_src.read_bytes()
+            md5 = hashlib.md5(gcode).hexdigest().upper().encode("ascii")
+            with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                for info, data in members:
+                    zf.writestr(info.filename, data)
+                zf.writestr(f"Metadata/plate_{{plate}}.gcode", gcode)
+                zf.writestr(f"Metadata/plate_{{plate}}.gcode.md5", md5)
+            """
+        ),
+        encoding="utf-8",
+    )
+    if sys.platform == "win32":
+        runner = tmp_path / "orca-slicer.cmd"
+        runner.write_text(f'@echo off\r\n"{sys.executable}" "{helper}" %*\r\n', encoding="utf-8")
+    else:
+        runner = tmp_path / "orca-slicer"
+        runner.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{helper}" "$@"\n', encoding="utf-8")
+        os.chmod(runner, 0o755)
+
+    out = tmp_path / "vase-hybrid.gcode.3mf"
+    run = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "vaseweld.py"),
+            "auto",
+            str(project),
+            "--slicer-path",
+            str(runner),
+            "--at",
+            "12.4",
+            "-o",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    assert out.is_file()
+    with zipfile.ZipFile(out) as zf:
+        raw = zf.read("Metadata/plate_1.gcode")
+        stored_md5 = zf.read("Metadata/plate_1.gcode.md5").decode("ascii")
+        assert stored_md5 == hashlib.md5(raw).hexdigest().upper()
+        assert stored_md5 == stored_md5.upper()
+
+    chk = subprocess.run(
+        [sys.executable, str(ROOT / "vaseweld.py"), "check", str(out)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert chk.returncode == 0, chk.stderr
+    assert chk.stdout.startswith("OK: ")
