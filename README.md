@@ -12,10 +12,10 @@
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-1-light.svg">
     <img alt="Open Live Demo" src=".github/assets/btn-1-light.svg" height="34">
   </picture></a>&nbsp;&nbsp;
-  <a href="https://github.com/Booyaka101/vaseweld/releases/tag/v1.9.1"><picture>
+  <a href="https://github.com/Booyaka101/vaseweld/releases/tag/v2.0.0"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/btn-2-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-2-light.svg">
-    <img alt="Release v1.9.1" src=".github/assets/btn-2-light.svg" height="34">
+    <img alt="Release v2.0.0" src=".github/assets/btn-2-light.svg" height="34">
   </picture></a>&nbsp;&nbsp;
   <a href="https://github.com/Booyaka101/vaseweld/releases/latest"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/btn-3-dark.svg">

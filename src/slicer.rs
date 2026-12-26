@@ -98,6 +98,7 @@ static ORCA_BANNER: LazyLock<Regex> = LazyLock::new(|| {
 static BAMBU_BANNER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)BambuStudio[- ]v?(\d+)\.(\d+)\.(\d+)([^\s:]*)").expect("valid")
 });
+#[cfg(not(target_os = "macos"))]
 static NUMBERS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[0-9]+").expect("valid"));
 static PROJECT_SETTING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^;\s*([a-z][a-z0-9_]*)\s*=\s*(.*?)\s*$").expect("valid"));
@@ -234,6 +235,7 @@ pub struct VersionComplaint {
     pub fatal: bool,
 }
 
+#[cfg(not(target_os = "macos"))]
 fn newest_first(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
     paths.sort_by(|a, b| {
         let key = |p: &Path| -> Vec<u32> {
@@ -271,6 +273,7 @@ fn expand_tilde(path: &str) -> PathBuf {
     }
 }
 
+#[cfg(not(target_os = "macos"))]
 fn glob_paths(base: &Path, pattern: &str) -> Vec<PathBuf> {
     let full = base.join(pattern).to_string_lossy().to_string();
     glob::glob(&full)

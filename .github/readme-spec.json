@@ -2,8 +2,8 @@
   "title": "vaseweld",
   "repo_slug": "vaseweld",
   "category": "3D PRINTING / G-CODE",
-  "meta_right": "v1.9.0 · PYTHON 3.10+ · MIT",
-  "tagline": "Weld normal and spiral vase G-code slices at any Z height. Zero runtime deps, three slicers supported.",
+  "meta_right": "v2.0.0 · RUST 1.82+ · MIT",
+  "tagline": "Weld normal and spiral vase G-code slices at any Z height. Native Rust CLI, three slicers supported.",
   "schematic": "cad",
   "status": "ok",
   "metrics": [
@@ -17,7 +17,7 @@
     ],
     [
       "RUNTIME DEPS",
-      "0 (stdlib + .exe)"
+      "0 (native binary)"
     ],
     [
       "PYPI DOWNLOADS",
@@ -30,11 +30,11 @@
       "primary": true
     },
     {
-      "label": "RELEASE v1.9.0",
+      "label": "RELEASE v2.0.0",
       "primary": false
     },
     {
-      "label": "INSTALL ON PYPI",
+      "label": "DOWNLOAD BINARY",
       "primary": false
     }
   ],

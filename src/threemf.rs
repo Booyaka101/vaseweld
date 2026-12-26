@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs::File;
-use std::io::{self, Read, Write};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -711,10 +711,4 @@ pub fn patch_orca_project_3mf(
     replacements.insert(ORCA_PROJECT_CONFIG.to_string(), payload.into_bytes());
     rewrite_3mf_archive(src_3mf, dst_3mf, &replacements, MAX_ARCHIVE_BYTES)?;
     Ok(dst_3mf.to_path_buf())
-}
-
-/// Format an IO error helper unused warnings check.
-#[allow(dead_code)]
-fn _is_eof(e: &io::Error) -> bool {
-    e.kind() == io::ErrorKind::UnexpectedEof
 }

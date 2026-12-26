@@ -1,10 +1,21 @@
 # PROGRESS
 
-vaseweld 1.9.1:
-`pip install vaseweld`, or
-[the release](https://github.com/Booyaka101/vaseweld/releases/tag/v1.9.1) for the exe and the
-standalone script. Demo at https://booyaka101.github.io/vaseweld/. Announced on
+vaseweld 2.0.0:
+Download the native binary from
+[the release](https://github.com/Booyaka101/vaseweld/releases/tag/v2.0.0) (Windows, Linux, macOS),
+or `cargo install --git https://github.com/Booyaka101/vaseweld`. Legacy Python `1.9.1` stays
+frozen on PyPI (`pip install vaseweld==1.9.1`). Demo at https://booyaka101.github.io/vaseweld/.
+Announced on
 [PrusaSlicer #3204](https://github.com/prusa3d/PrusaSlicer/issues/3204#issuecomment-5551899954).
+
+## 2.0.0
+
+- Ported `src/vaseweld/` to pure Rust (`Cargo.toml`, `src/*.rs`, `tests/cli_integration.rs`),
+  replacing Python packaging and PyInstaller with stripped LTO cross-platform binaries
+  (`vaseweld.exe`, `vaseweld-linux-x86_64`, `vaseweld-macos-aarch64`) + `SHA256SUMS.txt`.
+- Verified `97/97` byte-for-byte parity on `tools/baseline.py` against Python `1.9.1`, exact
+  LF-normalized preview HTML parity, Klipper Docker motion-planner simulation, and 0 cloned
+  functions (`difflib` >= 0.55) across 115 Rust functions.
 
 ## 1.8.0, 1.9.0, and 1.9.1
 

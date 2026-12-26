@@ -26,8 +26,8 @@ static BUILD_ITEM_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"<item\b[^>]*?\bobjectid="(\d+)"[^>]*>"#).expect("valid"));
 static UNPRINTABLE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"\bprintable="0""#).expect("valid"));
-static OBJECT_BLOCK_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?s)<object\b.*?</object>|<object\b[^<]*").expect("valid"));
+static OBJECT_START_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"<object\b").expect("valid"));
 static VOLUME_BLOCK_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?s)<volume\b.*?</volume>").expect("valid"));
 static EXTRUDER_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -381,8 +381,7 @@ fn is_part(volume: &str) -> bool {
 fn extruders_used(config: &str) -> BTreeSet<u32> {
     let mut used = BTreeSet::new();
     // Match Python's lookahead split on `<object\b`.
-    let starts: Vec<usize> = Regex::new(r"<object\b")
-        .expect("valid")
+    let starts: Vec<usize> = OBJECT_START_RE
         .find_iter(config)
         .map(|m| m.start())
         .collect();
@@ -405,7 +404,6 @@ fn extruders_used(config: &str) -> BTreeSet<u32> {
             }
         }
     }
-    let _ = &*OBJECT_BLOCK_RE;
     used
 }
 
