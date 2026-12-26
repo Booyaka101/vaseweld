@@ -25,17 +25,17 @@ if TYPE_CHECKING:
     from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from vaseweld.parser import (  # noqa: E402
+from _gcode import (  # noqa: E402
     GcodeFile,
     bead_width,
     config_float,
     parse_file,
     parse_move,
+    state_at,
     walk,
 )
-from vaseweld.weld import state_at  # noqa: E402
 
 BACKGROUND = (250, 250, 249)
 BELOW = (70, 130, 190)

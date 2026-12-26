@@ -49,3 +49,4 @@ jobs:
       - run: docker build -t vaseweld-klipper sim/
       - run: python sim/build_cases.py
       - run: docker run --rm -v "$PWD/sim:/work" vaseweld-klipper bash /work/run.sh
+      - run: python sim/analyse.py

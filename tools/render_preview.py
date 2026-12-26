@@ -14,9 +14,9 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "sim"))
 
-from vaseweld.parser import parse_file, parse_move  # noqa: E402
+from _gcode import parse_file, parse_move  # noqa: E402
 
 BELOW = (70, 130, 190)
 ABOVE = (225, 120, 60)

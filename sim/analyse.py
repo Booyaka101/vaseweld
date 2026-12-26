@@ -13,9 +13,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from vaseweld.parser import parse_file, walk  # noqa: E402
+from _gcode import parse_file, walk  # noqa: E402
 
 from build_cases import CUT_LAYER, PAIRS  # noqa: E402
 
