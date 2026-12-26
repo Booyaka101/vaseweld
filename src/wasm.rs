@@ -101,13 +101,8 @@ fn detect_format(name: &str, raw: &[u8]) -> &'static str {
 }
 
 fn output_stem(name: &str) -> &str {
+    let lower = name.to_ascii_lowercase();
     for suffix in [".gcode.3mf", ".bgcode", ".gcode", ".3mf"] {
-        if let Some(stem) = name.strip_suffix(suffix) {
-            if !stem.is_empty() {
-                return stem;
-            }
-        }
-        let lower = name.to_ascii_lowercase();
         if lower.ends_with(suffix) && name.len() > suffix.len() {
             return &name[..name.len() - suffix.len()];
         }
