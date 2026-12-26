@@ -11,51 +11,41 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        python: ["3.10", "3.11", "3.12", "3.13"]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: ${{ matrix.python }}
-      - run: python -m pip install --upgrade pip pytest
-      - run: python -m pytest -q
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: Smoke test release binary on committed fixtures
+        shell: bash
+        run: |
+          set -e
+          BIN="target/release/vaseweld"
+          if [ "$RUNNER_OS" = "Windows" ]; then BIN="target/release/vaseweld.exe"; fi
+          "$BIN" --version
+          "$BIN" weld \
+            --normal tests/fixtures/prusaslicer_normal_40mm.gcode \
+            --vase tests/fixtures/prusaslicer_vase_40mm.gcode \
+            --at 12.4 -o /tmp/out.gcode
+          "$BIN" check /tmp/out.gcode
+          "$BIN" preview /tmp/out.gcode -o /tmp/preview.html
+          test -s /tmp/preview.html
 
   firmware:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: cargo build --release --locked
       - run: docker build -t vaseweld-klipper sim/
       - run: python sim/build_cases.py
       - run: docker run --rm -v "$PWD/sim:/work" vaseweld-klipper bash /work/run.sh
-
-  package:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python -m pip install --upgrade pip build twine
-      - run: python -m build
-      - run: python -m twine check dist/*
-      - name: Install the wheel into a clean environment and run it on a fixture
-        run: |
-          python -m venv /tmp/clean
-          /tmp/clean/bin/python -m pip install --quiet dist/*.whl
-          /tmp/clean/bin/vaseweld --version
-          /tmp/clean/bin/vaseweld weld \
-            --normal tests/fixtures/prusaslicer_normal_40mm.gcode \
-            --vase tests/fixtures/prusaslicer_vase_40mm.gcode \
-            --at 12.4 -o /tmp/out.gcode
-          /tmp/clean/bin/vaseweld check /tmp/out.gcode
-          /tmp/clean/bin/vaseweld preview /tmp/out.gcode -o /tmp/preview.html
-          test -s /tmp/preview.html
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist
-          path: dist/

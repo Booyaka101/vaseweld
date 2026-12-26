@@ -11,9 +11,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: cargo build --release --locked
       - run: docker build -t klipper-batch sim/
       - run: python sim/build_cases.py
       - name: Run klippy in batch mode over every case

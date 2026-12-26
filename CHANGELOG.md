@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.0.0
+
+- **Pure Rust rewrite.** Replaced the Python package (`src/vaseweld/`), `vaseweld.py`,
+  `pyproject.toml`, and PyInstaller single-file packaging with a standalone Rust crate
+  (`edition = "2021"`, MSRV `1.82`). PyPI stays frozen at `1.9.1`.
+- **Cross-platform native binaries.** Release CI now builds and smoke-tests
+  `vaseweld.exe` (Windows, 3.55 MB stripped LTO vs 9.26 MB PyInstaller),
+  `vaseweld-linux-x86_64` (Linux), and `vaseweld-macos-aarch64` (macOS Apple Silicon),
+  published with `SHA256SUMS.txt`.
+- **Byte-for-byte parity.** Verified `97/97` exact matches on the `tools/baseline.py`
+  fixture matrix (including `.bgcode` decoding, Klipper absolute/relative E, PrusaSlicer,
+  OrcaSlicer, and BambuStudio fixtures), plus exact LF-normalized preview HTML parity and
+  Klipper motion-planner CI verification.
+- **Full `1.9.1` feature parity.** Preserves uppercase `%02X` MD5 digests in repacked
+  `.gcode.3mf` packages, honest read errors for missing/corrupt/unsliced `.3mf` inputs,
+  deferred flavor-specific `--set` ownership checks on bare meshes, native `.bgcode`
+  encoding (deflate, MeatPack, CRC32), transition-band Z-ladder compatibility, and
+  `--scarf-length` / `--pressure-advance` ramps.
+- Updated `sim/build_cases.py`, `sim/demo.py`, `tools/baseline.py`, and GitHub Actions
+  workflows to run against the compiled `vaseweld` binary. Added `tests/cli_integration.rs`.
+
 ## 1.9.1
 
 - **Uppercase MD5 checksums in repacked `.gcode.3mf` packages.** `repack_gcode_3mf()`

@@ -1,8 +1,8 @@
 """Run the whole thing end to end and leave a folder you can show someone.
 
-Uses only the committed example slices and the standard library, so it works on a fresh
-clone with nothing installed:
+Drives the compiled `vaseweld` binary against the committed example slices:
 
+    cargo build --release
     python sim/demo.py
 
 It writes the welded G-code, checks it, and builds the interactive previews. The
@@ -12,18 +12,13 @@ Klipper simulation is a separate step because it needs Docker; see sim/README.md
 from __future__ import annotations
 
 import argparse
-import sys
+import os
+import re
+import shutil
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src"))
-
-from vaseweld import __version__  # noqa: E402
-from vaseweld.parser import parse_file  # noqa: E402
-from vaseweld.preview import write as write_preview  # noqa: E402
-from vaseweld.validate import check  # noqa: E402
-from vaseweld.weld import weld  # noqa: E402
-
 EXAMPLES = ROOT / "examples"
 
 CASES = [
@@ -48,52 +43,94 @@ CASES = [
 ]
 
 
+def find_vaseweld() -> str:
+    env = os.environ.get("VASEWELD_BIN")
+    if env:
+        return env
+    exe = "vaseweld.exe" if os.name == "nt" else "vaseweld"
+    for profile in ("release", "debug"):
+        cand = ROOT / "target" / profile / exe
+        if cand.is_file():
+            return str(cand)
+    found = shutil.which("vaseweld")
+    if found:
+        return found
+    raise FileNotFoundError(
+        "vaseweld binary not found. Run `cargo build --release` or set VASEWELD_BIN."
+    )
+
+
+def run_cli(binary: str, argv: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [binary, *argv],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("-o", "--out", type=Path, default=ROOT / "docs" / "demo")
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
 
-    print(f"vaseweld {__version__}: welding the two slices in examples/\n")
-    normal = parse_file(EXAMPLES / "vase_normal_40mm.gcode")
-    vase = parse_file(EXAMPLES / "vase_spiral_40mm.gcode")
-    print(
-        f"  normal slice: {len(normal.layers)} layers, Z {normal.layers[0].z} to {normal.layers[-1].z}"
-    )
-    print(
-        f"  vase slice:   {len(vase.layers)} layers, Z {vase.layers[0].z} to {vase.layers[-1].z}\n"
-    )
+    binary = find_vaseweld()
+    ver_proc = run_cli(binary, ["--version"])
+    version = ver_proc.stdout.strip().split()[-1] if ver_proc.stdout.strip() else "unknown"
+    print(f"vaseweld {version}: welding the two slices in examples/\n")
+
+    normal_path = EXAMPLES / "vase_normal_40mm.gcode"
+    vase_path = EXAMPLES / "vase_spiral_40mm.gcode"
+    for label, p in (("normal slice", normal_path), ("vase slice", vase_path)):
+        info = run_cli(binary, ["layers", str(p)]).stdout.splitlines()
+        m = re.search(r"(\d+) layers, Z ([0-9.]+) to ([0-9.]+)", info[0]) if info else None
+        if m:
+            print(f"  {label}: {m.group(1)} layers, Z {m.group(2)} to {m.group(3)}")
+    print()
 
     written = []
     for name, blurb, cuts, first_role in CASES:
         print(f"{name}: {blurb}")
-        result = weld(normal, vase, cuts, first_role=first_role)
-        for line in result.summary():
-            print(f"    {line}")
         gcode = args.out / f"{name}.gcode"
-        gcode.write_text(
-            result.newline.join(result.lines) + result.newline, encoding="utf-8", newline=""
-        )
-        report = check(gcode)
-        print(f"    {report.summary()}")
-        for problem in report.problems:
-            print(f"    {problem}")
-        page = write_preview(args.out / f"{name}.html", gcode)
-        print(f"    preview: {page.name} ({page.stat().st_size / 1024:.0f} KB)\n")
-        written.append((name, blurb, page.name, gcode.name, report.ok))
+        argv = ["weld", "--normal", str(normal_path), "--vase", str(vase_path)]
+        for cut in cuts:
+            argv += ["--at", str(cut)]
+        if first_role == "vase":
+            argv.append("--vase-first")
+        argv += ["-o", str(gcode)]
+        weld_proc = run_cli(binary, argv)
+        if weld_proc.returncode != 0:
+            raise RuntimeError(f"weld failed for {name}: {weld_proc.stderr}")
+        for line in weld_proc.stdout.splitlines():
+            if not line.startswith("wrote "):
+                print(f"    {line}")
 
-    (args.out / "index.html").write_text(_index(written), encoding="utf-8")
+        chk_proc = run_cli(binary, ["check", str(gcode)])
+        ok = chk_proc.returncode == 0
+        for line in chk_proc.stdout.splitlines():
+            print(f"    {line}")
+
+        page = args.out / f"{name}.html"
+        pv_proc = run_cli(binary, ["preview", str(gcode), "-o", str(page)])
+        if pv_proc.returncode != 0:
+            raise RuntimeError(f"preview failed for {name}: {pv_proc.stderr}")
+        print(f"    preview: {page.name} ({page.stat().st_size / 1024:.0f} KB)\n")
+        written.append((name, blurb, page.name, gcode.name, ok))
+
+    (args.out / "index.html").write_text(_index(written, version), encoding="utf-8")
     print(f"open {args.out / 'index.html'}")
 
 
-def _index(cases: list[tuple[str, str, str, str, bool]]) -> str:
+def _index(cases: list[tuple[str, str, str, str, bool]], version: str) -> str:
     cards = "".join(
         f'<a class="card" href="{page}"><h2>{name}</h2><p>{blurb}</p>'
         f'<p class="ok">{"vaseweld check: OK" if ok else "vaseweld check: FAILED"}</p>'
         f'<p class="raw">G-code: {gcode}</p></a>'
         for name, blurb, page, gcode, ok in cases
     )
-    return _INDEX.replace("__CARDS__", cards).replace("__VERSION__", __version__)
+    return _INDEX.replace("__CARDS__", cards).replace("__VERSION__", version)
 
 
 _INDEX = """<!doctype html>
@@ -128,7 +165,7 @@ _INDEX = """<!doctype html>
 Open one and drag the slider past a weld.</p>
 __CARDS__
 <p class="sub" style="margin-top:22px">Rebuild all of this from a fresh clone with
-<code>python sim/demo.py</code>. Nothing to install.</p>
+<code>cargo build --release</code> and <code>python sim/demo.py</code>.</p>
 <p class="sub">These three use the two slices committed to the repo. With PrusaSlicer 2.9.x on the
 machine, <code>vaseweld auto vase.3mf --at 6.2 -o hybrid.gcode</code> does both slicing passes and
 the weld in one command, so you never handle the intermediate files.</p>
