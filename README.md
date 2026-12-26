@@ -59,8 +59,46 @@ solid lid.
 
 *Drawn bead by bead from the welded output below, not a photo and not a mock-up. Blue is the normal
 slice, orange is the spiral vase section, and the two seams are at Z=6.2 and Z=30.2. The model is
-`examples/vase_40mm.stl`. **[Open the live interactive demo](https://booyaka101.github.io/vaseweld/)**
-to scrub all three welds in your browser.*
+`examples/vase_40mm.stl`. **[Open the browser weld tool](https://booyaka101.github.io/vaseweld/)**
+to drop your own slices or scrub the sample welds locally.*
+
+### Run in your browser (zero install, local WASM)
+
+**[booyaka101.github.io/vaseweld](https://booyaka101.github.io/vaseweld/)** runs the same Rust
+engine compiled to WebAssembly 100% locally in your browser (no server, no uploads). Drop two sliced
+files (`.gcode`, `.bgcode`, or `.gcode.3mf`), pick one or more cut heights, optionally toggle
+**Vase first** (`--vase-first`), inspect the checks and layer preview, and download the welded
+file. It also includes a one-click sample vase so you can try it without slicing anything first.
+
+Slicing a raw `.stl`/`.step` still requires a slicer engine (use `vaseweld auto` below or slice
+twice in your slicer). Cura `auto` mode is not yet implemented; Cura users can still use the manual
+two-slice route via CLI or the browser UI.
+
+### Closed-tip ornament recipe (`--vase-first`)
+
+For a spiral vase body with a solid closed top (such as a pointed ornament tip), put the vase slice
+below the cut and the normal slice above it:
+
+```sh
+vaseweld weld --normal ornament_normal.gcode --vase ornament_vase.gcode --vase-first --at 30.2 -o ornament.gcode
+# Or one-command auto mode for PrusaSlicer / OrcaSlicer / BambuStudio .3mf projects:
+vaseweld auto ornament.3mf --vase-first --at 30.2 -o ornament.gcode
+```
+
+In the browser tool, select the **Ornament tip** preset (turns on **Vase first** automatically).
+
+### One-command `.3mf` `auto` mode (PrusaSlicer, OrcaSlicer, BambuStudio)
+
+Have PrusaSlicer 2.9.x, OrcaSlicer, or BambuStudio installed? One command slices your `.3mf`
+project twice (Spiral Vase off, then on) and welds the result:
+
+```sh
+vaseweld auto examples/vase.3mf --at 6.0 -o vase-hybrid.gcode
+vaseweld auto vase_orca.3mf --at 6.0 -o vase-hybrid.gcode.3mf
+```
+
+(See [Quick Start](#quick-start) below for full native binary installs, `auto` output examples,
+and manual two-slice usage. Cura `auto` mode is not yet implemented.)
 
 <p align="center">
   <picture>

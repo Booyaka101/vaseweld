@@ -20,14 +20,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: cargo build --release --locked
+      - name: Build browser WASM core
+        run: |
+          cargo rustc --target wasm32-unknown-unknown --lib --release --locked --crate-type cdylib
+          cp target/wasm32-unknown-unknown/release/vaseweld.wasm docs/demo/vaseweld.wasm
+          test -s docs/demo/vaseweld.wasm
       - name: Rebuild the demo from the committed fixtures
         run: python sim/demo.py
       - name: The demo must weld cleanly, or there is nothing to show
-        run: python sim/demo.py | tee /tmp/demo.txt && ! grep -q "FAILED" /tmp/demo.txt
+        run: |
+          python sim/demo.py | tee /tmp/demo.txt && ! grep -q "FAILED" /tmp/demo.txt
+          test -s docs/demo/index.html
+          test -s docs/demo/samples.html
+          test -s docs/demo/vase_normal_40mm.gcode
+          test -s docs/demo/vase_spiral_40mm.gcode
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs/demo

@@ -36,6 +36,19 @@ jobs:
           "$BIN" preview /tmp/out.gcode -o /tmp/preview.html
           test -s /tmp/preview.html
 
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+      - run: cargo clippy --target wasm32-unknown-unknown --lib -- -D warnings
+      - run: cargo rustc --target wasm32-unknown-unknown --lib --release --locked --crate-type cdylib
+      - name: Verify wasm artifact is non-empty
+        run: test -s target/wasm32-unknown-unknown/release/vaseweld.wasm
+
   firmware:
     runs-on: ubuntu-latest
     timeout-minutes: 10
