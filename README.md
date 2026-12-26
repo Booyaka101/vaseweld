@@ -17,18 +17,18 @@
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-2-light.svg">
     <img alt="Release v1.9.1" src=".github/assets/btn-2-light.svg" height="34">
   </picture></a>&nbsp;&nbsp;
-  <a href="https://pypi.org/project/vaseweld/"><picture>
+  <a href="https://github.com/Booyaka101/vaseweld/releases/latest"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/btn-3-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-3-light.svg">
-    <img alt="Install on PyPI" src=".github/assets/btn-3-light.svg" height="34">
+    <img alt="Download Binary" src=".github/assets/btn-3-light.svg" height="34">
   </picture></a>
 </p>
 
 <p align="center">
-  <a href="https://pypi.org/project/vaseweld/"><img src="https://img.shields.io/pypi/v/vaseweld?style=flat-square&amp;label=pypi&amp;labelColor=181816&amp;color=c24d2c" alt="PyPI version"></a>
+  <a href="https://github.com/Booyaka101/vaseweld/releases/latest"><img src="https://img.shields.io/github/v/release/Booyaka101/vaseweld?style=flat-square&amp;label=release&amp;labelColor=181816&amp;color=c24d2c" alt="Latest release"></a>
   <a href="https://github.com/Booyaka101/vaseweld/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Booyaka101/vaseweld/ci.yml?branch=main&amp;style=flat-square&amp;label=ci&amp;labelColor=181816&amp;color=1f6f4a" alt="CI status"></a>
   <a href="https://github.com/Booyaka101/vaseweld/actions/workflows/simulate.yml"><img src="https://img.shields.io/github/actions/workflow/status/Booyaka101/vaseweld/simulate.yml?branch=main&amp;style=flat-square&amp;label=klipper-sim&amp;labelColor=181816&amp;color=1f6f4a" alt="Klipper simulation status"></a>
-  <a href="https://pypi.org/project/vaseweld/"><img src="https://img.shields.io/badge/python-3.10%2B-5c5a54?style=flat-square&amp;labelColor=181816" alt="Python 3.10+"></a>
+  <a href="Cargo.toml"><img src="https://img.shields.io/badge/rust-1.82%2B-5c5a54?style=flat-square&amp;labelColor=181816" alt="Rust 1.82+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Booyaka101/vaseweld?style=flat-square&amp;label=license&amp;labelColor=181816&amp;color=5c5a54" alt="MIT license"></a>
 </p>
 
@@ -84,23 +84,22 @@ extruder distances". Any post-processing script you run after vaseweld has to ex
 
 ## Quick Start
 
-Pick one install method. They all produce byte-identical output.
+Download a standalone native binary (no Python or runtime required) from the
+[releases page](https://github.com/Booyaka101/vaseweld/releases):
+
+- Windows: `vaseweld.exe`
+- Linux (x86_64): `vaseweld-linux-x86_64`
+- macOS (Apple Silicon): `vaseweld-macos-aarch64`
+
+Or build from source with Cargo (Rust 1.82+):
 
 ```sh
-pipx run vaseweld weld --help          # no install
-uvx vaseweld weld --help               # no install
-python -m pip install vaseweld         # console script named vaseweld
+cargo install --git https://github.com/Booyaka101/vaseweld
+vaseweld weld --help
 ```
 
-Or download a single file that needs nothing but Python 3.10+:
-
-```sh
-curl -LO https://raw.githubusercontent.com/Booyaka101/vaseweld/main/vaseweld.py
-python vaseweld.py weld --help
-```
-
-Or grab `vaseweld.exe` from the [releases page](https://github.com/Booyaka101/vaseweld/releases) if
-you would rather not have Python at all.
+Legacy Python `1.9.1` remains frozen on [PyPI](https://pypi.org/project/vaseweld/)
+(`pip install vaseweld==1.9.1`), while `2.0.0+` ships exclusively as native Rust binaries.
 
 Want a single zip with `vaseweld.exe`, sample `.3mf`/`.stl` test prints, and a slicer
 post-processing quick-start while supporting development? Grab the
@@ -624,18 +623,19 @@ These are out of scope for 1.0, not bugs:
 ```sh
 git clone https://github.com/Booyaka101/vaseweld
 cd vaseweld
-python -m pytest
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test --locked
+cargo build --release --locked
 ```
 
-464 tests, no dependencies beyond pytest. One of them drives a real PrusaSlicer end to end and is
-skipped unless you set `VASEWELD_E2E=1`, so a machine without the slicer still runs the rest.
-Everything else runs against real slicer output committed under `tests/fixtures/`, produced by
-driving PrusaSlicer 2.9.6, OrcaSlicer 2.4.2 and BambuStudio 02.08.02.61 from the command line over
-the models in `examples/`. See [tests/fixtures/README.md](tests/fixtures/README.md) for the exact
-commands.
+The integration suite runs against real slicer output committed under `tests/fixtures/`, produced
+by driving PrusaSlicer 2.9.6, OrcaSlicer 2.4.2 and BambuStudio 02.08.02.61 from the command line
+over the models in `examples/`. See [tests/fixtures/README.md](tests/fixtures/README.md) for the
+exact commands.
 
-`vaseweld.py` at the repository root is generated from `src/vaseweld/` by
-`python tools/build_single_file.py`. A test fails if it drifts.
+The Klipper motion-planner scripts (`sim/build_cases.py`, `sim/demo.py`) and regression harness
+(`tools/baseline.py`) remain in Python and invoke the compiled `vaseweld` binary directly.
 
 </details>
 

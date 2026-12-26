@@ -19,9 +19,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: cargo build --release --locked
       - name: Rebuild the demo from the committed fixtures
         run: python sim/demo.py
       - name: The demo must weld cleanly, or there is nothing to show

@@ -1,28 +1,21 @@
 """Record `weld` and `check` over the whole fixture matrix, for refactor diffing.
 
-    python tools/baseline.py baseline-before
+    python tools/baseline.py baseline-before --bin target/release/vaseweld
     ... refactor ...
-    python tools/baseline.py baseline-after
+    python tools/baseline.py baseline-after --bin target/release/vaseweld
     diff -r baseline-before baseline-after
-
-Every welded file, every stdout and every stderr lands in the directory, so a
-refactor that changes any of them shows up as a byte difference rather than an
-argument.
 """
 
 from __future__ import annotations
 
 import argparse
-import contextlib
-import io
+import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-
-from vaseweld.cli import main  # noqa: E402
-
 FIXTURES = ROOT / "tests" / "fixtures"
 PAIRS = [
     ("prusaslicer", "prusaslicer_normal_40mm.gcode", "prusaslicer_vase_40mm.gcode"),
@@ -40,18 +33,29 @@ SOLO = [
 ]
 
 
-def record(out_dir: Path, name: str, argv: list[str]) -> None:
-    stdout, stderr = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stderr(stderr):
-        try:
-            code = main(argv, out=stdout)
-        except SystemExit as exc:  # argparse usage errors
-            code = int(exc.code or 0)
-    body = (
-        f"$ vaseweld {' '.join(argv)}\nexit {code}\n"
-        f"--- stdout\n{stdout.getvalue()}--- stderr\n{stderr.getvalue()}"
+def default_bin() -> str:
+    env = os.environ.get("VASEWELD_BIN")
+    if env:
+        return env
+    exe = "vaseweld.exe" if os.name == "nt" else "vaseweld"
+    cand = ROOT / "target" / "release" / exe
+    if cand.is_file():
+        return str(cand)
+    return shutil.which("vaseweld") or str(cand)
+
+
+def record(binary: str, out_dir: Path, name: str, argv: list[str]) -> None:
+    proc = subprocess.run(
+        [binary, *argv],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
-    # Without this, comparing two baseline runs compares their directory names.
+    body = (
+        f"$ vaseweld {' '.join(argv)}\nexit {proc.returncode}\n"
+        f"--- stdout\n{proc.stdout}--- stderr\n{proc.stderr}"
+    )
     for spelling in {
         str(out_dir),
         str(out_dir.resolve()),
@@ -64,6 +68,7 @@ def record(out_dir: Path, name: str, argv: list[str]) -> None:
 def main_cli(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--bin", dest="binary", default=default_bin())
     args = parser.parse_args(argv)
     out_dir = args.directory
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -85,15 +90,16 @@ def main_cli(argv: list[str] | None = None) -> int:
                 if first == "vase":
                     argv_weld.append("--vase-first")
                 argv_weld += ["-o", str(welded)]
-                record(out_dir, f"weld_{tag}", argv_weld)
+                record(args.binary, out_dir, f"weld_{tag}", argv_weld)
                 if welded.exists():
-                    record(out_dir, f"check_{tag}", ["check", str(welded)])
+                    record(args.binary, out_dir, f"check_{tag}", ["check", str(welded)])
 
     for name in SOLO:
         stem = Path(name).stem
-        record(out_dir, f"layers_{stem}", ["layers", str(FIXTURES / name), "--all"])
-        record(out_dir, f"check_{stem}", ["check", str(FIXTURES / name)])
+        record(args.binary, out_dir, f"layers_{stem}", ["layers", str(FIXTURES / name), "--all"])
+        record(args.binary, out_dir, f"check_{stem}", ["check", str(FIXTURES / name)])
         record(
+            args.binary,
             out_dir,
             f"weldfail_{stem}",
             [
@@ -109,9 +115,14 @@ def main_cli(argv: list[str] | None = None) -> int:
             ],
         )
 
-    for label, normal, vase in PAIRS:
+    for _, normal, vase in PAIRS:
         for name in (normal, vase):
-            record(out_dir, f"layers_{Path(name).stem}", ["layers", str(FIXTURES / name), "--all"])
+            record(
+                args.binary,
+                out_dir,
+                f"layers_{Path(name).stem}",
+                ["layers", str(FIXTURES / name), "--all"],
+            )
 
     print(f"wrote {len(list(out_dir.iterdir()))} files to {out_dir}")
     return 0

@@ -1,0 +1,32 @@
+[package]
+name = "vaseweld"
+version = "1.9.1"
+edition = "2021"
+rust-version = "1.82"
+authors = ["Christo Bosch <cbosch101@gmail.com>"]
+license = "MIT"
+description = "Weld two G-code files sliced from the same plate so spiral vase mode can start or stop partway up a print."
+homepage = "https://github.com/Booyaka101/vaseweld"
+repository = "https://github.com/Booyaka101/vaseweld"
+readme = "README.md"
+keywords = ["3d-printing", "gcode", "spiral-vase", "prusaslicer", "orcaslicer"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+crc32fast = "1.4"
+flate2 = "1.0"
+glob = "0.3"
+md-5 = "0.10"
+quick-xml = "0.37"
+regex = "1.11"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tempfile = "3.14"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
