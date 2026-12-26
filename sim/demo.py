@@ -83,6 +83,8 @@ def main() -> None:
 
     normal_path = EXAMPLES / "vase_normal_40mm.gcode"
     vase_path = EXAMPLES / "vase_spiral_40mm.gcode"
+    shutil.copy2(normal_path, args.out / normal_path.name)
+    shutil.copy2(vase_path, args.out / vase_path.name)
     for label, p in (("normal slice", normal_path), ("vase slice", vase_path)):
         info = run_cli(binary, ["layers", str(p)]).stdout.splitlines()
         m = re.search(r"(\d+) layers, Z ([0-9.]+) to ([0-9.]+)", info[0]) if info else None
@@ -119,8 +121,8 @@ def main() -> None:
         print(f"    preview: {page.name} ({page.stat().st_size / 1024:.0f} KB)\n")
         written.append((name, blurb, page.name, gcode.name, ok))
 
-    (args.out / "index.html").write_text(_index(written, version), encoding="utf-8")
-    print(f"open {args.out / 'index.html'}")
+    (args.out / "samples.html").write_text(_index(written, version), encoding="utf-8")
+    print(f"open {args.out / 'samples.html'}")
 
 
 def _index(cases: list[tuple[str, str, str, str, bool]], version: str) -> str:
@@ -162,13 +164,13 @@ _INDEX = """<!doctype html>
 </style>
 <h1>vaseweld __VERSION__</h1>
 <p class="sub">Three welds of the same pair of slices, each drawn from its real G-code.
-Open one and drag the slider past a weld.</p>
+Open one and drag the slider past a weld, or <a href="./">open the live WASM browser weld tool</a>.</p>
 __CARDS__
 <p class="sub" style="margin-top:22px">Rebuild all of this from a fresh clone with
 <code>cargo build --release</code> and <code>python sim/demo.py</code>.</p>
-<p class="sub">These three use the two slices committed to the repo. With PrusaSlicer 2.9.x on the
-machine, <code>vaseweld auto vase.3mf --at 6.2 -o hybrid.gcode</code> does both slicing passes and
-the weld in one command, so you never handle the intermediate files.</p>
+<p class="sub">These three use the two slices committed to the repo. With PrusaSlicer 2.9.x,
+OrcaSlicer, or BambuStudio installed, <code>vaseweld auto vase.3mf --at 6.2 -o hybrid.gcode</code>
+does both slicing passes and the weld in one command, so you never handle the intermediate files.</p>
 </html>
 """
 

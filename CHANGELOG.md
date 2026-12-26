@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.1.0
+
+- **Zero-install Rust to WebAssembly browser weld tool.** Compiles the pure-Rust core
+  (`bgcode`, `compat`, `parser`, `preview`, `threemf`, `validate`, `weld`) directly to
+  `wasm32-unknown-unknown` via a dependency-free `extern "C"` linear-memory ABI
+  (`src/wasm.rs`). Published to GitHub Pages (`docs/demo/index.html` + `vaseweld.wasm`)
+  with zero server or upload: drop two sliced `.gcode`, `.bgcode`, or `.gcode.3mf` files,
+  choose plate numbers and cut height(s), toggle `--vase-first` (including a one-click
+  **Ornament tip** closed-top preset), tune optional flow/scarf/PA/output-format settings
+  (`.gcode`, `.bgcode`, `.gcode.3mf`), inspect validation results and dual-canvas bead-width
+  previews, and download locally.
+- **Shared in-memory APIs for native and WASM.** Gated `clap`, `glob`, `tempfile`, and
+  filesystem/CLI/slicer modules behind `#[cfg(not(target_arch = "wasm32"))]`. Added
+  `parser::parse_bytes`, `parser::parse_text`, `threemf::list_plates_from_bytes`,
+  `threemf::extract_plate_gcode_from_bytes`, `threemf::repack_gcode_3mf_bytes`,
+  `validate::check_gcode`, `validate::JsonReport`, and `preview::to_data`, backed by a new
+  `in_memory_bytes_pipeline_matches_file_apis` integration test.
+- **CI and GitHub Pages builds.** Added a `wasm` job (`clippy -D warnings` + release
+  `cdylib` build) to `.github/workflows/ci.yml` and bundled `vaseweld.wasm` plus sample
+  slices in `.github/workflows/pages.yml`. `sim/demo.py` now writes the classic 3-card
+  static index to `docs/demo/samples.html` instead of overwriting `docs/demo/index.html`.
+- **README discoverability.** Surfaced the browser UI, closed-tip ornament recipe
+  (`--vase-first --at <z>`), `.3mf` `auto` mode (PrusaSlicer, OrcaSlicer, BambuStudio), and
+  honest scope notes (raw `.stl`/`.step` slicing requires a slicer engine; Cura `auto` mode
+  is not yet implemented) above the fold.
+- **Simulation helpers.** Switched `sim/analyse.py`, `sim/deposit.py`, and
+  `tools/render_preview.py` to the stdlib `_gcode` helper (#12).
+
 ## 2.0.0
 
 - **Pure Rust rewrite.** Replaced the Python package (`src/vaseweld/`), `vaseweld.py`,

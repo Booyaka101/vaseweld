@@ -2,7 +2,7 @@
   "title": "vaseweld",
   "repo_slug": "vaseweld",
   "category": "3D PRINTING / G-CODE",
-  "meta_right": "v2.0.0 · RUST 1.82+ · MIT",
+  "meta_right": "v2.1.0 · RUST 1.82+ · MIT",
   "tagline": "Weld normal and spiral vase G-code slices at any Z height. Native Rust CLI, three slicers supported.",
   "schematic": "cad",
   "status": "ok",
@@ -30,7 +30,7 @@
       "primary": true
     },
     {
-      "label": "RELEASE v2.0.0",
+      "label": "RELEASE v2.1.0",
       "primary": false
     },
     {

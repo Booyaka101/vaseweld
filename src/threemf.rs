@@ -1,8 +1,12 @@
 //! Read, patch, and repack OrcaSlicer / BambuStudio .3mf and .gcode.3mf containers.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
+#[cfg(not(target_arch = "wasm32"))]
+use std::collections::HashSet;
+#[cfg(not(target_arch = "wasm32"))]
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::{Cursor, Read, Seek, Write};
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -10,29 +14,39 @@ use md5::{Digest, Md5};
 use quick_xml::events::{BytesDecl, BytesStart, Event};
 use quick_xml::{Reader, Writer};
 use regex::Regex;
+#[cfg(not(target_arch = "wasm32"))]
 use serde::Serialize;
+#[cfg(not(target_arch = "wasm32"))]
 use serde_json::ser::{PrettyFormatter, Serializer};
+#[cfg(not(target_arch = "wasm32"))]
 use serde_json::{Map, Value};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::error::{Error, Result};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::files::atomic_write_via;
 
+#[cfg(not(target_arch = "wasm32"))]
 pub const ORCA_PROJECT_CONFIG: &str = "Metadata/project_settings.config";
+#[cfg(not(target_arch = "wasm32"))]
 pub const ORCA_MODEL_CONFIG: &str = "Metadata/model_settings.config";
 pub const ORCA_SLICE_INFO: &str = "Metadata/slice_info.config";
 
+#[cfg(not(target_arch = "wasm32"))]
 const PRUSA_CONFIG_MEMBERS: &[&str] = &[
     "Metadata/Slic3r_PE.config",
     "Metadata/Slic3r_PE_model.config",
 ];
+#[cfg(not(target_arch = "wasm32"))]
 const TMF_MODEL_FILE: &str = "3D/3dmodel.model";
 const TMF_CHUNK: usize = 1 << 20;
 
+#[cfg(not(target_arch = "wasm32"))]
 pub const MAX_CONFIG_BYTES: u64 = 16 * 1024 * 1024;
 pub const MAX_GCODE_BYTES: u64 = 256 * 1024 * 1024;
 pub const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_CONFIG_BYTES_SHARED: u64 = 16 * 1024 * 1024;
 const MAX_ZIP_RATIO: f64 = 200.0;
 const RATIO_GUARD_MIN_BYTES: u64 = 4 * 1024 * 1024;
 
@@ -43,17 +57,24 @@ pub fn is_zip_magic(raw: &[u8]) -> bool {
     raw.len() >= 4 && matches!(&raw[..4], b"PK\x03\x04" | b"PK\x05\x06" | b"PK\x07\x08")
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn file_name_str(path: &Path) -> String {
     path.file_name()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.display().to_string())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn open_3mf(path: &Path) -> Result<ZipArchive<File>> {
     let file = File::open(path)
         .map_err(|e| Error::Threemf(format!("{}: not a readable 3MF ({e})", path.display())))?;
     ZipArchive::new(file)
         .map_err(|e| Error::Threemf(format!("{}: not a readable 3MF ({e})", path.display())))
+}
+
+fn open_3mf_bytes<'a>(name: &str, raw: &'a [u8]) -> Result<ZipArchive<Cursor<&'a [u8]>>> {
+    ZipArchive::new(Cursor::new(raw))
+        .map_err(|e| Error::Threemf(format!("{name}: not a readable 3MF ({e})")))
 }
 
 pub fn check_ratio_guard(
@@ -73,8 +94,8 @@ pub fn check_ratio_guard(
     Ok(())
 }
 
-pub fn read_zip_member_bytes(
-    archive: &mut ZipArchive<File>,
+pub fn read_zip_member_bytes<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
     name: &str,
     max_bytes: u64,
     label: &str,
@@ -113,7 +134,7 @@ pub fn read_zip_member_bytes(
     Ok(out)
 }
 
-fn plate_numbers_in(archive: &ZipArchive<File>) -> Vec<u32> {
+fn plate_numbers_in<R: Read + Seek>(archive: &ZipArchive<R>) -> Vec<u32> {
     let mut plates: Vec<u32> = archive
         .file_names()
         .filter_map(|name| {
@@ -127,6 +148,7 @@ fn plate_numbers_in(archive: &ZipArchive<File>) -> Vec<u32> {
     plates
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn is_gcode_3mf(path: &Path) -> bool {
     if !path.is_file() {
         return false;
@@ -143,13 +165,18 @@ pub fn is_gcode_3mf(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn list_plates(path: &Path) -> Result<Vec<u32>> {
     let archive = open_3mf(path)?;
     Ok(plate_numbers_in(&archive))
 }
 
-fn resolve_plate(plates: &[u32], plate: Option<u32>, path: &Path) -> Result<u32> {
-    let name = file_name_str(path);
+pub fn list_plates_from_bytes(name: &str, raw: &[u8]) -> Result<Vec<u32>> {
+    let archive = open_3mf_bytes(name, raw)?;
+    Ok(plate_numbers_in(&archive))
+}
+
+fn resolve_plate(plates: &[u32], plate: Option<u32>, name: &str) -> Result<u32> {
     if plates.is_empty() {
         return Err(Error::Threemf(format!(
             "{name}: no sliced plate G-code found (expected Metadata/plate_<N>.gcode). Slice the project first, or pass it to `vaseweld auto`."
@@ -181,20 +208,40 @@ fn resolve_plate(plates: &[u32], plate: Option<u32>, path: &Path) -> Result<u32>
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn selected_plate(path: &Path, plate: Option<u32>) -> Result<u32> {
     let plates = list_plates(path)?;
-    resolve_plate(&plates, plate, path)
+    resolve_plate(&plates, plate, &file_name_str(path))
 }
 
-pub fn extract_plate_gcode(path: &Path, plate: Option<u32>) -> Result<String> {
-    let mut archive = open_3mf(path)?;
-    let chosen = resolve_plate(&plate_numbers_in(&archive), plate, path)?;
+fn extract_plate_from_archive<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    name: &str,
+    plate: Option<u32>,
+) -> Result<String> {
+    let chosen = resolve_plate(&plate_numbers_in(archive), plate, name)?;
     let member = format!("Metadata/plate_{chosen}.gcode");
-    let label = format!("{}: ", file_name_str(path));
-    let raw = read_zip_member_bytes(&mut archive, &member, MAX_GCODE_BYTES, &label)?;
+    let label = format!("{name}: ");
+    let raw = read_zip_member_bytes(archive, &member, MAX_GCODE_BYTES, &label)?;
     Ok(String::from_utf8_lossy(&raw).into_owned())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub fn extract_plate_gcode(path: &Path, plate: Option<u32>) -> Result<String> {
+    let mut archive = open_3mf(path)?;
+    extract_plate_from_archive(&mut archive, &file_name_str(path), plate)
+}
+
+pub fn extract_plate_gcode_from_bytes(
+    name: &str,
+    raw: &[u8],
+    plate: Option<u32>,
+) -> Result<String> {
+    let mut archive = open_3mf_bytes(name, raw)?;
+    extract_plate_from_archive(&mut archive, name, plate)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub fn read_orca_project_config(path: &Path) -> Result<Map<String, Value>> {
     let mut archive = open_3mf(path)?;
     let has_cfg = archive.file_names().any(|n| n == ORCA_PROJECT_CONFIG);
@@ -224,6 +271,7 @@ pub fn read_orca_project_config(path: &Path) -> Result<Map<String, Value>> {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn peek_model_header(archive: &mut ZipArchive<File>, limit: usize) -> String {
     let Ok(mut entry) = archive.by_name(TMF_MODEL_FILE) else {
         return String::new();
@@ -240,6 +288,7 @@ fn peek_model_header(archive: &mut ZipArchive<File>, limit: usize) -> String {
     String::from_utf8_lossy(&buf[..total]).into_owned()
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn detect_project_flavor(path: &Path) -> Option<&'static str> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     if !ext.eq_ignore_ascii_case("3mf") || !path.is_file() {
@@ -283,6 +332,7 @@ pub fn detect_project_flavor(path: &Path) -> Option<&'static str> {
     Some("orca")
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn json_string_lower(val: Option<&Value>) -> String {
     match val {
         Some(Value::String(s)) => s.to_lowercase(),
@@ -291,6 +341,7 @@ fn json_string_lower(val: Option<&Value>) -> String {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn format_json_pretty_sorted(value: &Value) -> Result<String> {
     let mut buf = Vec::new();
     let formatter = PrettyFormatter::with_indent(b"    ");
@@ -304,6 +355,105 @@ pub fn format_json_pretty_sorted(value: &Value) -> Result<String> {
     Ok(text)
 }
 
+fn rewrite_3mf_archive_to<R: Read + Seek, W: Write + Seek>(
+    src_archive: &mut ZipArchive<R>,
+    src_name: &str,
+    dst: W,
+    dst_label: &str,
+    replacements: &BTreeMap<String, Vec<u8>>,
+    max_total_bytes: u64,
+) -> Result<()> {
+    let label = format!("{src_name}: ");
+    let mut dst_archive = ZipWriter::new(dst);
+    let mut written = std::collections::HashSet::new();
+    let mut total_copied = 0u64;
+    let mut buf = vec![0u8; TMF_CHUNK];
+
+    for i in 0..src_archive.len() {
+        let mut entry = src_archive
+            .by_index(i)
+            .map_err(|e| Error::Threemf(format!("{label}corrupt 3MF ({e})")))?;
+        let name = entry.name().to_string();
+        let last_modified = entry.last_modified().unwrap_or_default();
+
+        if let Some(payload) = replacements.get(&name) {
+            let opts = SimpleFileOptions::default()
+                .compression_method(CompressionMethod::Deflated)
+                .last_modified_time(last_modified);
+            dst_archive
+                .start_file(&name, opts)
+                .map_err(|e| Error::Threemf(format!("{label}write error ({e})")))?;
+            dst_archive
+                .write_all(payload)
+                .map_err(|e| Error::Threemf(format!("{label}write error ({e})")))?;
+            written.insert(name);
+            continue;
+        }
+
+        if entry.is_dir() {
+            let opts = SimpleFileOptions::default().last_modified_time(last_modified);
+            dst_archive
+                .add_directory(&name, opts)
+                .map_err(|e| Error::Threemf(format!("{label}write error ({e})")))?;
+            continue;
+        }
+
+        check_ratio_guard(&name, entry.size(), entry.compressed_size(), &label)?;
+        if entry.size() > max_total_bytes.saturating_sub(total_copied) {
+            return Err(Error::Threemf(format!(
+                "{src_name}: uncompressed archive payload exceeds {max_total_bytes} bytes"
+            )));
+        }
+
+        let method = match entry.compression() {
+            CompressionMethod::Stored => CompressionMethod::Stored,
+            _ => CompressionMethod::Deflated,
+        };
+        let opts = SimpleFileOptions::default()
+            .compression_method(method)
+            .last_modified_time(last_modified);
+        dst_archive
+            .start_file(&name, opts)
+            .map_err(|e| Error::Threemf(format!("{label}write error ({e})")))?;
+
+        loop {
+            let n = entry
+                .read(&mut buf)
+                .map_err(|e| Error::Threemf(format!("{label}corrupt 3MF member {name} ({e})")))?;
+            if n == 0 {
+                break;
+            }
+            total_copied += n as u64;
+            if total_copied > max_total_bytes {
+                return Err(Error::Threemf(format!(
+                    "{src_name}: uncompressed archive payload exceeds {max_total_bytes} bytes"
+                )));
+            }
+            dst_archive
+                .write_all(&buf[..n])
+                .map_err(|e| Error::Threemf(format!("{label}write error ({e})")))?;
+        }
+    }
+
+    for (name, payload) in replacements {
+        if !written.contains(name) {
+            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+            dst_archive
+                .start_file(name, opts)
+                .map_err(|e| Error::Threemf(format!("{label}write error ({e})")))?;
+            dst_archive
+                .write_all(payload)
+                .map_err(|e| Error::Threemf(format!("{label}write error ({e})")))?;
+        }
+    }
+
+    dst_archive
+        .finish()
+        .map_err(|e| Error::Threemf(format!("{dst_label}: cannot finalize ({e})")))?;
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn rewrite_3mf_archive(
     src: &Path,
     dst: &Path,
@@ -313,100 +463,20 @@ fn rewrite_3mf_archive(
     // Validate readability before touching the destination directory.
     drop(open_3mf(src)?);
     let src_name = file_name_str(src);
-    let label = format!("{src_name}: ");
+    let dst_label = dst.display().to_string();
 
     atomic_write_via(dst, |temporary| {
         let mut src_archive = open_3mf(src)?;
         let out_file = File::create(temporary)
-            .map_err(|e| Error::Threemf(format!("{}: cannot write ({e})", dst.display())))?;
-        let mut dst_archive = ZipWriter::new(out_file);
-        let mut written = HashSet::new();
-        let mut total_copied = 0u64;
-        let mut buf = vec![0u8; TMF_CHUNK];
-
-        for i in 0..src_archive.len() {
-            let mut entry = src_archive
-                .by_index(i)
-                .map_err(|e| Error::Threemf(format!("{label}corrupt 3MF ({e})")))?;
-            let name = entry.name().to_string();
-            let last_modified = entry.last_modified().unwrap_or_default();
-
-            if let Some(payload) = replacements.get(&name) {
-                let opts = SimpleFileOptions::default()
-                    .compression_method(CompressionMethod::Deflated)
-                    .last_modified_time(last_modified);
-                dst_archive
-                    .start_file(&name, opts)
-                    .map_err(|e| Error::Threemf(format!("{label}write error ({e})")))?;
-                dst_archive
-                    .write_all(payload)
-                    .map_err(|e| Error::Threemf(format!("{label}write error ({e})")))?;
-                written.insert(name);
-                continue;
-            }
-
-            if entry.is_dir() {
-                let opts = SimpleFileOptions::default().last_modified_time(last_modified);
-                dst_archive
-                    .add_directory(&name, opts)
-                    .map_err(|e| Error::Threemf(format!("{label}write error ({e})")))?;
-                continue;
-            }
-
-            check_ratio_guard(&name, entry.size(), entry.compressed_size(), &label)?;
-            if entry.size() > max_total_bytes.saturating_sub(total_copied) {
-                return Err(Error::Threemf(format!(
-                    "{src_name}: uncompressed archive payload exceeds {max_total_bytes} bytes"
-                )));
-            }
-
-            let method = match entry.compression() {
-                CompressionMethod::Stored => CompressionMethod::Stored,
-                _ => CompressionMethod::Deflated,
-            };
-            let opts = SimpleFileOptions::default()
-                .compression_method(method)
-                .last_modified_time(last_modified);
-            dst_archive
-                .start_file(&name, opts)
-                .map_err(|e| Error::Threemf(format!("{label}write error ({e})")))?;
-
-            loop {
-                let n = entry.read(&mut buf).map_err(|e| {
-                    Error::Threemf(format!("{label}corrupt 3MF member {name} ({e})"))
-                })?;
-                if n == 0 {
-                    break;
-                }
-                total_copied += n as u64;
-                if total_copied > max_total_bytes {
-                    return Err(Error::Threemf(format!(
-                        "{src_name}: uncompressed archive payload exceeds {max_total_bytes} bytes"
-                    )));
-                }
-                dst_archive
-                    .write_all(&buf[..n])
-                    .map_err(|e| Error::Threemf(format!("{label}write error ({e})")))?;
-            }
-        }
-
-        for (name, payload) in replacements {
-            if !written.contains(name) {
-                let opts =
-                    SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-                dst_archive
-                    .start_file(name, opts)
-                    .map_err(|e| Error::Threemf(format!("{label}write error ({e})")))?;
-                dst_archive
-                    .write_all(payload)
-                    .map_err(|e| Error::Threemf(format!("{label}write error ({e})")))?;
-            }
-        }
-
-        dst_archive
-            .finish()
-            .map_err(|e| Error::Threemf(format!("{}: cannot finalize ({e})", dst.display())))?;
-        Ok(())
+            .map_err(|e| Error::Threemf(format!("{dst_label}: cannot write ({e})")))?;
+        rewrite_3mf_archive_to(
+            &mut src_archive,
+            &src_name,
+            out_file,
+            &dst_label,
+            replacements,
+            max_total_bytes,
+        )
     })
 }
 
@@ -649,14 +719,14 @@ fn rewrite_plate_child(
     (elem.clone(), false)
 }
 
-pub fn repack_gcode_3mf(
-    template_3mf: &Path,
+fn build_repack_replacements<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    src_name: &str,
     welded_text: &str,
-    dest_path: &Path,
     plate: u32,
     filament_mm: Option<f64>,
     filament_g: Option<f64>,
-) -> Result<PathBuf> {
+) -> Result<BTreeMap<String, Vec<u8>>> {
     let gcode_bytes = welded_text.as_bytes();
     // OrcaSlicer and BambuStudio format plate_<N>.gcode.md5 with "%02X" (bbs_3mf.cpp).
     let md5_hex = format!("{:X}", Md5::digest(gcode_bytes));
@@ -671,21 +741,71 @@ pub fn repack_gcode_3mf(
         md5_hex.into_bytes(),
     );
 
-    let mut archive = open_3mf(template_3mf)?;
     if archive.file_names().any(|n| n == ORCA_SLICE_INFO) {
-        let label = format!("{}: ", file_name_str(template_3mf));
+        let label = format!("{src_name}: ");
         let raw_info =
-            read_zip_member_bytes(&mut archive, ORCA_SLICE_INFO, MAX_CONFIG_BYTES, &label)?;
+            read_zip_member_bytes(archive, ORCA_SLICE_INFO, MAX_CONFIG_BYTES_SHARED, &label)?;
         if let Some(updated) = update_slice_info(&raw_info, plate, filament_mm, filament_g) {
             replacements.insert(ORCA_SLICE_INFO.to_string(), updated);
         }
     }
+    Ok(replacements)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn repack_gcode_3mf(
+    template_3mf: &Path,
+    welded_text: &str,
+    dest_path: &Path,
+    plate: u32,
+    filament_mm: Option<f64>,
+    filament_g: Option<f64>,
+) -> Result<PathBuf> {
+    let mut archive = open_3mf(template_3mf)?;
+    let replacements = build_repack_replacements(
+        &mut archive,
+        &file_name_str(template_3mf),
+        welded_text,
+        plate,
+        filament_mm,
+        filament_g,
+    )?;
     drop(archive);
 
     rewrite_3mf_archive(template_3mf, dest_path, &replacements, MAX_ARCHIVE_BYTES)?;
     Ok(dest_path.to_path_buf())
 }
 
+pub fn repack_gcode_3mf_bytes(
+    name: &str,
+    template_raw: &[u8],
+    welded_text: &str,
+    plate: u32,
+    filament_mm: Option<f64>,
+    filament_g: Option<f64>,
+) -> Result<Vec<u8>> {
+    let mut archive = open_3mf_bytes(name, template_raw)?;
+    let replacements = build_repack_replacements(
+        &mut archive,
+        name,
+        welded_text,
+        plate,
+        filament_mm,
+        filament_g,
+    )?;
+    let mut out = Cursor::new(Vec::new());
+    rewrite_3mf_archive_to(
+        &mut archive,
+        name,
+        &mut out,
+        name,
+        &replacements,
+        MAX_ARCHIVE_BYTES,
+    )?;
+    Ok(out.into_inner())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub fn patch_orca_project_3mf(
     src_3mf: &Path,
     dst_3mf: &Path,

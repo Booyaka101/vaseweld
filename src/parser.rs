@@ -1,16 +1,22 @@
 //! Split a sliced G-code file into header, layers, footer, and config block.
 
 use std::collections::{HashMap, HashSet};
+#[cfg(not(target_arch = "wasm32"))]
 use std::fs::{self, File};
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::Read;
-use std::path::{Path, PathBuf};
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 use crate::bgcode::{decode as bgcode_decode, is_bgcode, split_lines_py};
 use crate::error::{Error, Result};
-use crate::threemf::{extract_plate_gcode, is_zip_magic};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::threemf::extract_plate_gcode;
+use crate::threemf::{extract_plate_gcode_from_bytes, is_zip_magic};
 
 static LAYER_CHANGE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^\s*;\s*(LAYER_CHANGE|CHANGE_LAYER)\s*$").expect("valid"));
@@ -449,6 +455,41 @@ pub fn bead_width(area: f64, height: f64) -> f64 {
     (area + height * height * (1.0 - std::f64::consts::PI / 4.0)) / height
 }
 
+fn text_to_lines(text: &str) -> (Vec<String>, &'static str) {
+    let crlf = text.matches("\r\n").count();
+    let lf = text.matches('\n').count();
+    let newline = if crlf > lf / 2 { "\r\n" } else { "\n" };
+    let lines = split_lines_py(text)
+        .into_iter()
+        .map(ToOwned::to_owned)
+        .collect();
+    (lines, newline)
+}
+
+fn decode_non_zip_bytes(label: &str, ext: &str, raw: &[u8]) -> Result<(Vec<String>, &'static str)> {
+    if raw.iter().all(|b| b.is_ascii_whitespace()) {
+        return Err(Error::Gcode(format!("{label}: file is empty")));
+    }
+
+    if is_bgcode(raw) {
+        let decoded = bgcode_decode(raw).map_err(|e| Error::Gcode(format!("{label}: {e}")))?;
+        let lines = split_lines_py(&decoded)
+            .into_iter()
+            .map(ToOwned::to_owned)
+            .collect();
+        return Ok((lines, "\n"));
+    }
+    if ext == "bgcode" {
+        return Err(Error::Gcode(format!(
+            "{label}: named .bgcode but does not start with the GCDE magic number. Re-export it from the slicer."
+        )));
+    }
+
+    let text = String::from_utf8_lossy(raw);
+    Ok(text_to_lines(&text))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub fn read_text(path: &Path, plate: Option<u32>) -> Result<(Vec<String>, &'static str)> {
     if path.is_dir() {
         return Err(Error::Gcode(format!(
@@ -479,47 +520,12 @@ pub fn read_text(path: &Path, plate: Option<u32>) -> Result<(Vec<String>, &'stat
         if text.trim().is_empty() {
             return Err(Error::Gcode(format!("{}: file is empty", path.display())));
         }
-        let crlf = text.matches("\r\n").count();
-        let lf = text.matches('\n').count();
-        let newline = if crlf > lf / 2 { "\r\n" } else { "\n" };
-        let lines = split_lines_py(&text)
-            .into_iter()
-            .map(ToOwned::to_owned)
-            .collect();
-        return Ok((lines, newline));
+        return Ok(text_to_lines(&text));
     }
 
     let raw = fs::read(path)
         .map_err(|e| Error::Gcode(format!("{}: cannot read ({e})", path.display())))?;
-    if raw.iter().all(|b| b.is_ascii_whitespace()) {
-        return Err(Error::Gcode(format!("{}: file is empty", path.display())));
-    }
-
-    if is_bgcode(&raw) {
-        let decoded =
-            bgcode_decode(&raw).map_err(|e| Error::Gcode(format!("{}: {e}", path.display())))?;
-        let lines = split_lines_py(&decoded)
-            .into_iter()
-            .map(ToOwned::to_owned)
-            .collect();
-        return Ok((lines, "\n"));
-    }
-    if ext == "bgcode" {
-        return Err(Error::Gcode(format!(
-            "{}: named .bgcode but does not start with the GCDE magic number. Re-export it from the slicer.",
-            path.display()
-        )));
-    }
-
-    let text = String::from_utf8_lossy(&raw);
-    let crlf = text.matches("\r\n").count();
-    let lf = text.matches('\n').count();
-    let newline = if crlf > lf / 2 { "\r\n" } else { "\n" };
-    let lines = split_lines_py(&text)
-        .into_iter()
-        .map(ToOwned::to_owned)
-        .collect();
-    Ok((lines, newline))
+    decode_non_zip_bytes(&path.display().to_string(), &ext, &raw)
 }
 
 pub fn parse_config(lines: &[String]) -> (HashMap<String, String>, Option<(usize, usize)>) {
@@ -685,8 +691,7 @@ fn count_object_instances(lines: &[String], config: &HashMap<String, String>) ->
     None
 }
 
-pub fn parse_file(path: &Path, plate: Option<u32>) -> Result<GcodeFile> {
-    let (lines, newline) = read_text(path, plate)?;
+pub fn parse_lines(path: PathBuf, lines: Vec<String>, newline: &'static str) -> Result<GcodeFile> {
     let (config, config_span) = parse_config(&lines);
     let (scan_start, scan_end) = match config_span {
         Some((begin, end)) if begin < lines.len() / 2 => (end + 1, lines.len()),
@@ -734,7 +739,7 @@ pub fn parse_file(path: &Path, plate: Option<u32>) -> Result<GcodeFile> {
     let relative_e = detect_relative_e(&lines, header_end, &config);
     let object_instances = count_object_instances(&lines, &config);
     Ok(GcodeFile {
-        path: path.to_path_buf(),
+        path,
         lines,
         newline,
         layers,
@@ -746,4 +751,37 @@ pub fn parse_file(path: &Path, plate: Option<u32>) -> Result<GcodeFile> {
         relative_e,
         object_instances,
     })
+}
+
+pub fn parse_bytes(name: &str, raw: &[u8], plate: Option<u32>) -> Result<GcodeFile> {
+    let ext = PathBuf::from(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let (lines, newline) = if is_zip_magic(raw) || ext == "3mf" {
+        let text = extract_plate_gcode_from_bytes(name, raw, plate)
+            .map_err(|e| Error::Gcode(e.to_string()))?;
+        if text.trim().is_empty() {
+            return Err(Error::Gcode(format!("{name}: file is empty")));
+        }
+        text_to_lines(&text)
+    } else {
+        decode_non_zip_bytes(name, &ext, raw)?
+    };
+    parse_lines(PathBuf::from(name), lines, newline)
+}
+
+pub fn parse_text(name: &str, text: &str) -> Result<GcodeFile> {
+    if text.trim().is_empty() {
+        return Err(Error::Gcode(format!("{name}: file is empty")));
+    }
+    let (lines, newline) = text_to_lines(text);
+    parse_lines(PathBuf::from(name), lines, newline)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn parse_file(path: &Path, plate: Option<u32>) -> Result<GcodeFile> {
+    let (lines, newline) = read_text(path, plate)?;
+    parse_lines(path.to_path_buf(), lines, newline)
 }

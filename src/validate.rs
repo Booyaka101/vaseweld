@@ -1,16 +1,19 @@
 //! Sanity-check a G-code file, welded or not, before it goes near a printer.
 
 use std::fmt;
-use std::path::{Path, PathBuf};
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use regex::Regex;
 use serde::Serialize;
 
+#[cfg(not(target_arch = "wasm32"))]
 use crate::error::Result;
-use crate::parser::{
-    parse_file, parse_move, strip_comment, walk_each, Cursor, GcodeFile, StepKind,
-};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::parser::parse_file;
+use crate::parser::{parse_move, strip_comment, walk_each, Cursor, GcodeFile, StepKind};
 
 static WAIT_TEMP: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^\s*M(109|190)(?:\s|[A-Za-z]|$)").expect("valid"));
@@ -45,6 +48,17 @@ pub struct Report {
     pub retract_length: f64,
     pub peak_retracted: f64,
     pub problems: Vec<Problem>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct JsonReport<'a> {
+    pub path: String,
+    pub relative_e: bool,
+    pub temperature_timelines: usize,
+    pub retract_length: f64,
+    pub peak_retracted: f64,
+    pub problems: &'a [Problem],
+    pub ok: bool,
 }
 
 impl Report {
@@ -82,18 +96,8 @@ impl Report {
         }
     }
 
-    pub fn to_json_string(&self) -> String {
-        #[derive(Serialize)]
-        struct JsonReport<'a> {
-            path: String,
-            relative_e: bool,
-            temperature_timelines: usize,
-            retract_length: f64,
-            peak_retracted: f64,
-            problems: &'a [Problem],
-            ok: bool,
-        }
-        let payload = JsonReport {
+    pub fn as_json(&self) -> JsonReport<'_> {
+        JsonReport {
             path: self.path.display().to_string(),
             relative_e: self.relative_e,
             temperature_timelines: self.temperature_timelines,
@@ -101,8 +105,11 @@ impl Report {
             peak_retracted: self.peak_retracted,
             problems: &self.problems,
             ok: self.ok(),
-        };
-        serde_json::to_string(&payload).expect("serializable report")
+        }
+    }
+
+    pub fn to_json_string(&self) -> String {
+        serde_json::to_string(&self.as_json()).expect("serializable report")
     }
 }
 
@@ -352,8 +359,7 @@ fn check_temperature(gcode: &GcodeFile, report: &mut Report) {
     }
 }
 
-pub fn check(path: &Path, plate: Option<u32>) -> Result<Report> {
-    let gcode = parse_file(path, plate)?;
+pub fn check_gcode(gcode: &GcodeFile) -> Report {
     let mut report = Report {
         path: gcode.path.clone(),
         relative_e: gcode.relative_e,
@@ -362,10 +368,16 @@ pub fn check(path: &Path, plate: Option<u32>) -> Result<Report> {
         peak_retracted: 0.0,
         problems: Vec::new(),
     };
-    check_z(&gcode, &mut report);
-    check_extrusion(&gcode, &mut report);
-    check_retractions(&gcode, &mut report);
-    check_temperature(&gcode, &mut report);
+    check_z(gcode, &mut report);
+    check_extrusion(gcode, &mut report);
+    check_retractions(gcode, &mut report);
+    check_temperature(gcode, &mut report);
     report.problems.sort_by_key(|p| p.line);
-    Ok(report)
+    report
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn check(path: &Path, plate: Option<u32>) -> Result<Report> {
+    let gcode = parse_file(path, plate)?;
+    Ok(check_gcode(&gcode))
 }

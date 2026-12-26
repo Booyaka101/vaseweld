@@ -1,37 +1,1867 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>vaseweld demo</title>
-<style>
-  :root { color-scheme: light dark; }
-  * { box-sizing: border-box; }
-  body { margin: 0 auto; padding: 32px 20px; max-width: 780px;
-         font: 15px/1.6 system-ui, sans-serif; background: #fafaf9; color: #3c3c41; }
-  h1 { font-size: 21px; margin: 0 0 4px; }
-  .sub { color: #85858c; margin: 0 0 26px; }
-  .card { display: block; text-decoration: none; color: inherit; border: 1px solid #e6e6e3;
-          border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; background: #fff; }
-  .card:hover { border-color: #c9c9c4; }
-  h2 { font-size: 16px; margin: 0 0 4px; }
-  p { margin: 0; }
-  .ok { color: #3f8f4f; font-size: 13px; margin-top: 6px; }
-  .raw { color: #9a9aa0; font-size: 12px; }
-  code { background: #f0f0ec; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
-  @media (prefers-color-scheme: dark) {
-    body { background: #17171a; color: #dcdce0; }
-    .card { background: #1f1f23; border-color: #34343a; }
-    .card:hover { border-color: #4a4a52; }
-    code { background: #2a2a30; }
-  }
-</style>
-<h1>vaseweld 1.4.0</h1>
-<p class="sub">Three welds of the same pair of slices, each drawn from its real G-code.
-Open one and drag the slider past a weld.</p>
-<a class="card" href="vase-above.html"><h2>vase-above</h2><p>a solid base with the vase starting at Z=6.2, just under the belly</p><p class="ok">vaseweld check: OK</p><p class="raw">G-code: vase-above.gcode</p></a><a class="card" href="vase-below.html"><h2>vase-below</h2><p>a vase body with a solid lid from Z=30.2, so the neck and lip are solid</p><p class="ok">vaseweld check: OK</p><p class="raw">G-code: vase-below.gcode</p></a><a class="card" href="base-vase-lid.html"><h2>base-vase-lid</h2><p>a solid base, a spiral body from Z=6.2, and a solid neck and lip from Z=30.2</p><p class="ok">vaseweld check: OK</p><p class="raw">G-code: base-vase-lid.gcode</p></a>
-<p class="sub" style="margin-top:22px">Rebuild all of this from a fresh clone with
-<code>python sim/demo.py</code>. Nothing to install.</p>
-<p class="sub">These three use the two slices committed to the repo. With PrusaSlicer 2.9.x on the
-machine, <code>vaseweld auto vase.3mf --at 6.2 -o hybrid.gcode</code> does both slicing passes and
-the weld in one command, so you never handle the intermediate files.</p>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vaseweld / WASM - Local Browser Weld Tool</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f5f0;
+      --surface: #ffffff;
+      --surface-subtle: #eeece5;
+      --surface-hover: #e7e4dc;
+      --border: #dfddd4;
+      --border-strong: #c8c5b9;
+      --ink: #161614;
+      --ink-2: #5c5a54;
+      --ink-3: #838077;
+      --accent: #c24d2c;
+      --accent-hover: #a83f21;
+      --accent-soft: #f7e6e0;
+      --accent-ink: #7d2c15;
+      --on-accent: #ffffff;
+      --forest: #1f6f4a;
+      --forest-soft: #e4f2eb;
+      --forest-ink: #144a31;
+      --ochre: #a16207;
+      --ochre-soft: #f6edd6;
+      --ochre-ink: #6b4104;
+      --crimson: #b42318;
+      --crimson-soft: #fae7e5;
+      --crimson-ink: #7a1710;
+      --steel: #2a5d8a;
+      --steel-soft: #e6eff7;
+      --steel-ink: #1c3f5e;
+      --switch-off: #d3d0c5;
+      --switch-thumb: #ffffff;
+      --dot-grid: rgba(22, 22, 20, 0.075);
+      --scrim: rgba(22, 22, 20, 0.34);
+      --radius-sm: 4px;
+      --radius: 6px;
+      --topbar-h: 46px;
+      --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      accent-color: var(--accent);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #111110;
+        --surface: #181816;
+        --surface-subtle: #22221f;
+        --surface-hover: #2a2925;
+        --border: #2c2b27;
+        --border-strong: #3d3b35;
+        --ink: #efede8;
+        --ink-2: #9a968c;
+        --ink-3: #6e6b63;
+        --accent: #e06c47;
+        --accent-hover: #ec7f5b;
+        --accent-soft: #2e1d17;
+        --accent-ink: #f7c4b3;
+        --on-accent: #111110;
+        --forest: #4eb882;
+        --forest-soft: #162a20;
+        --forest-ink: #b5e4cb;
+        --ochre: #e0a93b;
+        --ochre-soft: #2c2313;
+        --ochre-ink: #f3d9a1;
+        --crimson: #ea635b;
+        --crimson-soft: #301918;
+        --crimson-ink: #f9c0bc;
+        --steel: #6aa6d8;
+        --steel-soft: #182430;
+        --steel-ink: #c3ddf4;
+        --switch-off: #35342f;
+        --switch-thumb: #efede8;
+        --dot-grid: rgba(239, 237, 232, 0.07);
+        --scrim: rgba(0, 0, 0, 0.56);
+      }
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #111110;
+      --surface: #181816;
+      --surface-subtle: #22221f;
+      --surface-hover: #2a2925;
+      --border: #2c2b27;
+      --border-strong: #3d3b35;
+      --ink: #efede8;
+      --ink-2: #9a968c;
+      --ink-3: #6e6b63;
+      --accent: #e06c47;
+      --accent-hover: #ec7f5b;
+      --accent-soft: #2e1d17;
+      --accent-ink: #f7c4b3;
+      --on-accent: #111110;
+      --forest: #4eb882;
+      --forest-soft: #162a20;
+      --forest-ink: #b5e4cb;
+      --ochre: #e0a93b;
+      --ochre-soft: #2c2313;
+      --ochre-ink: #f3d9a1;
+      --crimson: #ea635b;
+      --crimson-soft: #301918;
+      --crimson-ink: #f9c0bc;
+      --steel: #6aa6d8;
+      --steel-soft: #182430;
+      --steel-ink: #c3ddf4;
+      --switch-off: #35342f;
+      --switch-thumb: #efede8;
+      --dot-grid: rgba(239, 237, 232, 0.07);
+      --scrim: rgba(0, 0, 0, 0.56);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+    body {
+      font: 13.5px/1.45 var(--font-ui);
+      background: var(--bg);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .hidden { display: none !important; }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+    .studio-shell {
+      display: grid;
+      grid-template-rows: var(--topbar-h) minmax(0, 1fr);
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+    }
+
+    .topbar {
+      height: var(--topbar-h);
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      padding: 0 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      z-index: 30;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .brand-mark { display: block; width: 16px; height: 16px; color: var(--ink); flex-shrink: 0; }
+    .brand-name { font-size: 14.5px; font-weight: 650; letter-spacing: -0.025em; line-height: 1; white-space: nowrap; }
+    .brand-sep { color: var(--border-strong); font-family: var(--font-mono); font-size: 11px; }
+    .brand-sub {
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
+      letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap;
+    }
+    .brand-ver {
+      font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 10.5px;
+      color: var(--ink-3); padding: 1px 5px; border: 1px solid var(--border);
+      border-radius: var(--radius-sm); background: var(--surface-subtle); white-space: nowrap;
+    }
+    .topbar-tabs { display: flex; align-items: stretch; height: var(--topbar-h); gap: 2px; }
+    .mode-tab {
+      position: relative; border: 0; background: transparent; color: var(--ink-2);
+      padding: 0 16px; height: 100%; display: inline-flex; align-items: center;
+      font-size: 13px; font-weight: 600; letter-spacing: -0.01em; cursor: pointer; white-space: nowrap;
+    }
+    .mode-tab:hover { color: var(--ink); background: var(--surface-subtle); }
+    .mode-tab.active { color: var(--ink); border-bottom: 2px solid var(--accent); margin-bottom: -1px; }
+    .topbar-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+    .telemetry-btn {
+      display: inline-flex; align-items: center; padding: 0; height: 28px;
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      background: var(--surface-subtle); overflow: hidden;
+    }
+    .telem-seg {
+      display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; height: 100%;
+      font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+      font-size: 11px; font-weight: 600; letter-spacing: 0.03em; color: var(--ink-2); white-space: nowrap;
+    }
+    .telem-seg + .telem-seg { border-left: 1px solid var(--border); }
+    .telem-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); flex-shrink: 0; }
+    .telem-ok { color: var(--forest-ink); }
+    .telem-ok .telem-dot { background: var(--forest); }
+    .telem-err { color: var(--crimson-ink); }
+    .telem-err .telem-dot { background: var(--crimson); }
+    .icon-btn {
+      width: 28px; height: 28px; padding: 0; border: 1px solid var(--border);
+      border-radius: var(--radius-sm); background: var(--surface); color: var(--ink-2);
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+      font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+    }
+    .icon-btn:hover { color: var(--ink); border-color: var(--border-strong); background: var(--surface-subtle); }
+
+    .studio-body {
+      display: grid;
+      grid-template-columns: 390px minmax(0, 1fr);
+      min-height: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+    .studio-body.single-col { grid-template-columns: minmax(0, 1fr); }
+
+    .control-rail {
+      display: flex; flex-direction: column; min-height: 0;
+      background: var(--surface); border-right: 1px solid var(--border);
+    }
+    .rail-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+    .rail-sec { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+    .rail-sec:last-child { border-bottom: 0; }
+    .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .sec-title {
+      margin: 0; font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+      letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3);
+    }
+    .link-btn {
+      border: 0; background: transparent; padding: 0; cursor: pointer;
+      font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--accent);
+    }
+    .link-btn:hover { text-decoration: underline; }
+    .link-btn:disabled { color: var(--ink-3); cursor: not-allowed; text-decoration: none; }
+
+    .drop-stack { display: flex; flex-direction: column; gap: 9px; }
+    .drop-zone {
+      border: 1px dashed var(--border-strong); border-radius: var(--radius);
+      background: var(--bg); padding: 11px 12px; display: flex; flex-direction: column;
+      gap: 4px; cursor: pointer; text-align: left; width: 100%;
+    }
+    .drop-zone:hover, .drop-zone.drag-over { border-color: var(--accent); background: var(--accent-soft); }
+    .drop-zone.has-file { border-style: solid; border-color: var(--border-strong); background: var(--surface-subtle); }
+    .drop-zone.has-error { border-style: solid; border-color: var(--crimson); background: var(--crimson-soft); }
+    .drop-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .drop-tag {
+      font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
+      padding: 1px 5px; border-radius: 3px; text-transform: uppercase;
+    }
+    .tag-normal { background: var(--steel-soft); color: var(--steel-ink); }
+    .tag-vase { background: var(--accent-soft); color: var(--accent-ink); }
+    .tag-check { background: var(--surface-hover); color: var(--ink-2); }
+    .drop-clear {
+      border: 0; background: transparent; color: var(--ink-3); font-family: var(--font-mono);
+      font-size: 10.5px; cursor: pointer; padding: 0 3px;
+    }
+    .drop-clear:hover { color: var(--crimson); }
+    .drop-label { font-size: 12.5px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+    .drop-hint {
+      font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+      font-size: 11px; color: var(--ink-2);
+    }
+    .plate-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+    .plate-row label { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-2); text-transform: uppercase; }
+
+    .slot-actions { display: flex; align-items: center; gap: 8px; margin-top: 9px; flex-wrap: wrap; }
+    .field-stack { display: flex; flex-direction: column; gap: 11px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .field-label {
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
+      letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2);
+    }
+    .field-hint { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11px; color: var(--ink-3); }
+    .text-input {
+      width: 100%; border: 1px solid var(--border-strong); background: var(--bg);
+      color: var(--ink); border-radius: var(--radius-sm); padding: 6px 9px; font-size: 12.5px;
+    }
+    .text-input-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12px; }
+    .text-input:focus, .custom-select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+    .select-wrap { position: relative; display: flex; align-items: center; width: 100%; }
+    .custom-select {
+      width: 100%; appearance: none; -webkit-appearance: none;
+      border: 1px solid var(--border-strong); background: var(--bg); color: var(--ink);
+      border-radius: var(--radius-sm); padding: 5px 26px 5px 9px; font-size: 12px; cursor: pointer;
+    }
+    .select-chevron { position: absolute; right: 8px; width: 12px; height: 12px; color: var(--ink-3); pointer-events: none; }
+
+    .seg-bar {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      background: var(--surface-subtle); padding: 2px; gap: 2px;
+    }
+    .seg-opt {
+      border: 1px solid transparent; background: transparent; color: var(--ink-2);
+      padding: 5px 6px; border-radius: 3px; font-size: 11px; font-weight: 600;
+      cursor: pointer; text-align: center; white-space: nowrap;
+    }
+    .seg-opt:hover { color: var(--ink); }
+    .seg-opt.active { background: var(--surface); color: var(--ink); border-color: var(--border-strong); }
+
+    .switch-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 3px 0; cursor: pointer; user-select: none;
+    }
+    .switch-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .switch-title { font-size: 12.5px; font-weight: 500; color: var(--ink); }
+    .switch-sub { font-size: 11px; color: var(--ink-3); }
+    .sw-control { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
+    .sw-input { position: absolute; opacity: 0; width: 34px; height: 18px; margin: 0; cursor: pointer; }
+    .sw-track {
+      width: 34px; height: 18px; border-radius: 999px; background: var(--switch-off);
+      border: 1px solid var(--border-strong); position: relative;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .sw-thumb {
+      position: absolute; top: 1px; left: 1px; width: 14px; height: 14px;
+      border-radius: 50%; background: var(--switch-thumb);
+      transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .sw-input:checked + .sw-track { background: var(--accent); border-color: var(--accent); }
+    .sw-input:checked + .sw-track .sw-thumb { transform: translateX(16px); }
+    .sw-input:focus-visible + .sw-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .toggle-chip {
+      display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-2);
+      padding: 3px 9px 3px 7px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+      background: var(--surface); cursor: pointer; user-select: none; white-space: nowrap;
+    }
+    .sw-compact .sw-input, .sw-compact .sw-track { width: 28px; height: 16px; }
+    .sw-compact .sw-thumb { width: 12px; height: 12px; }
+    .sw-compact .sw-input:checked + .sw-track .sw-thumb { transform: translateX(12px); }
+
+    details.adv-drawer summary {
+      list-style: none; display: flex; align-items: center; justify-content: space-between;
+      cursor: pointer; user-select: none;
+    }
+    details.adv-drawer summary::-webkit-details-marker { display: none; }
+    .adv-chevron { width: 13px; height: 13px; color: var(--ink-3); transition: transform 0.14s ease; }
+    details.adv-drawer[open] .adv-chevron { transform: rotate(180deg); }
+    .adv-body { margin-top: 11px; display: flex; flex-direction: column; gap: 10px; }
+
+    .inline-alert {
+      padding: 7px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+      border-left: 2px solid var(--crimson); background: var(--crimson-soft);
+      color: var(--crimson-ink); font-size: 12px; line-height: 1.4;
+    }
+    .alert-warn { border-left-color: var(--ochre); background: var(--ochre-soft); color: var(--ochre-ink); }
+    .alert-ok { border-left-color: var(--forest); background: var(--forest-soft); color: var(--forest-ink); }
+    .alert-info { border-left-color: var(--steel); background: var(--steel-soft); color: var(--steel-ink); }
+
+    .rail-footer {
+      border-top: 1px solid var(--border); padding: 12px 16px 13px;
+      background: var(--surface); display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
+    }
+    .rail-caption {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3);
+    }
+    .cta-btn {
+      width: 100%; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent);
+      border-radius: var(--radius-sm); padding: 9px 13px; font-size: 13.5px; font-weight: 650;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .cta-btn:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .cta-btn:disabled {
+      background: var(--surface-subtle); color: var(--ink-3); border: 1px solid var(--border);
+      opacity: 1; cursor: not-allowed;
+    }
+    .bar-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      padding: 4px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
+      background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 600;
+      text-decoration: none; cursor: pointer; white-space: nowrap;
+    }
+    .bar-btn:hover:not(:disabled) { background: var(--surface-subtle); border-color: var(--ink-3); }
+    .bar-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+    .bar-btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .bar-btn:disabled {
+      background: var(--surface-subtle); color: var(--ink-3); border-color: var(--border);
+      opacity: 1; cursor: not-allowed;
+    }
+
+    .studio-stage {
+      position: relative; min-width: 0; min-height: 0;
+      display: flex; flex-direction: column; background: var(--bg); overflow: hidden;
+    }
+    .stage-view { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .stage-idle { overflow-y: auto; justify-content: center; align-items: center; padding: 32px; }
+    .stage-dots {
+      background-color: var(--bg);
+      background-image: radial-gradient(circle, var(--dot-grid) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .idle-wrap { width: 100%; max-width: 720px; display: flex; flex-direction: column; gap: 22px; }
+    .idle-eyebrow {
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+      letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent);
+    }
+    .idle-hero h1 {
+      margin: 7px 0 9px; font-size: clamp(1.45rem, 2.2vw, 1.95rem); font-weight: 650;
+      letter-spacing: -0.03em; line-height: 1.15; max-width: 30ch;
+    }
+    .idle-hero p { margin: 0; font-size: 14px; color: var(--ink-2); max-width: 60ch; }
+    .idle-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .pipe-strip {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      border: 1px solid var(--border); border-radius: var(--radius);
+      background: var(--surface); overflow: hidden;
+    }
+    .pipe-node { padding: 12px 13px; display: flex; flex-direction: column; gap: 3px; }
+    .pipe-node + .pipe-node { border-left: 1px solid var(--border); }
+    .pipe-num { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; color: var(--accent); }
+    .pipe-name { font-size: 13px; font-weight: 650; color: var(--ink); }
+    .pipe-desc { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+    .spec-table {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    }
+    .spec-cell { padding: 11px 13px; display: flex; flex-direction: column; gap: 3px; }
+    .spec-cell:first-child { padding-left: 0; }
+    .spec-cell + .spec-cell { border-left: 1px solid var(--border); }
+    .spec-k { font-size: 12.5px; font-weight: 650; color: var(--ink); }
+    .spec-v { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+    .idle-foot { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+    .idle-foot a { color: var(--ink-2); }
+
+    .result-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap; padding: 8px 14px;
+      background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .result-left, .result-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: var(--radius-sm); font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+      font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+      border: 1px solid var(--border); background: var(--surface-subtle); color: var(--ink-2); white-space: nowrap;
+    }
+    .status-ok { background: var(--forest-soft); color: var(--forest-ink); }
+    .status-err { background: var(--crimson-soft); color: var(--crimson-ink); }
+    .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+
+    .metric-bar {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 6px 0;
+      padding: 7px 14px; background: var(--surface); border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11.5px;
+      color: var(--ink-2); flex-shrink: 0;
+    }
+    .metric-seg { display: inline-flex; align-items: baseline; gap: 6px; padding-right: 13px; white-space: nowrap; }
+    .metric-seg + .metric-seg { padding-left: 13px; border-left: 1px solid var(--border); }
+    .metric-k { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+    .metric-v { font-weight: 700; color: var(--ink); }
+    .metric-ok { color: var(--forest); }
+    .metric-warn { color: var(--crimson); }
+
+    .stage-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+    .legend-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 11px; color: var(--ink-2);
+    }
+    .legend-items { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .legend-key { display: inline-flex; align-items: center; gap: 6px; }
+    .legend-swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+    .swatch-normal { background: var(--steel); }
+    .swatch-vase { background: var(--accent); }
+
+    .canvas-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr); gap: 12px; }
+    .canvas-panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0;
+    }
+    .canvas-panel canvas {
+      display: block; width: 100%; height: auto; background: var(--bg);
+      border: 1px solid var(--border); border-radius: var(--radius-sm); touch-action: none;
+    }
+    .cv-top { aspect-ratio: 1 / 1; max-height: 430px; }
+    .cv-side { aspect-ratio: 3 / 4; max-height: 430px; }
+    .canvas-cap {
+      display: flex; justify-content: space-between; align-items: center;
+      font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.06em;
+    }
+
+    .scrubber-bar {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 9px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .scrubber-bar input[type="range"] { flex: 1 1 180px; min-width: 0; accent-color: var(--accent); }
+    .readout { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12px; min-width: 195px; color: var(--ink); }
+    .cut-jumps { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    .log-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+    }
+    .log-head {
+      padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface-subtle);
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+      letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2);
+    }
+    .log-row {
+      padding: 7px 12px; border-bottom: 1px solid var(--border); border-left: 3px solid var(--border-strong);
+      font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--ink);
+    }
+    .log-row:last-child { border-bottom: 0; }
+    .log-row[data-sev="ok"] { border-left-color: var(--forest); }
+    .log-row[data-sev="warn"] { border-left-color: var(--ochre); background: var(--ochre-soft); color: var(--ochre-ink); }
+    .log-row[data-sev="err"] { border-left-color: var(--crimson); background: var(--crimson-soft); color: var(--crimson-ink); }
+    .log-row[data-sev="info"] { border-left-color: var(--steel); }
+
+    .samples-wrap { max-width: 820px; width: 100%; margin: 0 auto; padding: 26px 20px; display: flex; flex-direction: column; gap: 16px; }
+    .samples-head h2 { margin: 0 0 4px; font-size: 18px; letter-spacing: -0.02em; }
+    .samples-head p { margin: 0; color: var(--ink-2); font-size: 13.5px; }
+    .sample-ledger { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+    .sample-row {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center;
+      padding: 13px 15px; border-bottom: 1px solid var(--border); border-left: 3px solid var(--forest);
+    }
+    .sample-row:last-child { border-bottom: 0; }
+    .sample-name { font-size: 14px; font-weight: 650; margin: 0 0 2px; }
+    .sample-desc { font-size: 12.5px; color: var(--ink-2); margin: 0; }
+    .sample-meta { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); margin-top: 4px; }
+    .sample-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .shortcuts-popover {
+      position: fixed; right: 14px; top: 54px; width: 290px;
+      background: var(--surface); border: 1px solid var(--border-strong);
+      border-radius: var(--radius); padding: 12px 14px; z-index: 55;
+    }
+    .shortcuts-popover h2 {
+      margin: 0 0 8px; padding-bottom: 7px; border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--ink-2); display: flex; justify-content: space-between; align-items: center;
+    }
+    .shortcut-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 12px; color: var(--ink-2); }
+    kbd {
+      font-family: var(--font-mono); font-size: 11px; padding: 1px 5px;
+      border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
+      background: var(--surface-subtle); color: var(--ink);
+    }
+
+    @media (max-width: 960px) {
+      html, body { overflow: auto; }
+      .studio-shell { height: auto; min-height: 100vh; width: 100%; overflow: visible; grid-template-rows: auto minmax(0, 1fr); }
+      .topbar { height: auto; grid-template-columns: 1fr auto; padding: 8px 12px 0; }
+      .topbar-tabs { grid-column: 1 / -1; order: 3; height: 40px; margin-top: 6px; border-top: 1px solid var(--border); }
+      .studio-body { grid-template-columns: 1fr; height: auto; overflow: visible; }
+      .control-rail { border-right: 0; border-bottom: 1px solid var(--border); }
+      .rail-scroll, .stage-scroll, .studio-stage, .stage-view { overflow: visible; }
+      .canvas-grid { grid-template-columns: 1fr; }
+      .pipe-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .spec-table { grid-template-columns: 1fr; }
+      .spec-cell { padding-left: 0; }
+      .spec-cell + .spec-cell { border-left: 0; border-top: 1px solid var(--border); }
+      .sample-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="studio-shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <svg class="brand-mark" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <rect x="0.75" y="0.75" width="14.5" height="14.5" rx="2" stroke="currentColor" stroke-width="1.25"/>
+          <rect x="3" y="3" width="5.5" height="5.5" rx="0.75" fill="var(--accent)"/>
+          <line x1="10.25" y1="3.5" x2="13" y2="3.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="square"/>
+          <line x1="10.25" y1="6.5" x2="13" y2="6.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="square"/>
+          <line x1="3" y1="11.5" x2="13" y2="11.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="square"/>
+        </svg>
+        <span class="brand-name">vaseweld</span>
+        <span class="brand-sep" aria-hidden="true">/</span>
+        <span class="brand-sub">WASM</span>
+        <span class="brand-ver" id="brand-ver">v--</span>
+      </div>
+
+      <nav class="topbar-tabs" role="tablist" aria-label="Workbench view">
+        <button type="button" class="mode-tab active" role="tab" aria-selected="true" data-tab="weld">Weld</button>
+        <button type="button" class="mode-tab" role="tab" aria-selected="false" data-tab="check">Check</button>
+        <button type="button" class="mode-tab" role="tab" aria-selected="false" data-tab="samples">Samples</button>
+      </nav>
+
+      <div class="topbar-right">
+        <div class="telemetry-btn" id="wasm-status">
+          <span class="telem-seg" id="wasm-seg"><span class="telem-dot"></span><span id="wasm-label">LOADING</span></span>
+          <span class="telem-seg">LOCAL</span>
+        </div>
+        <button type="button" class="icon-btn" id="shortcuts-toggle" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Switch light/dark theme" title="Switch light/dark theme">
+          <svg id="icon-sun" class="hidden" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.35"/>
+            <path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M12.4 3.6l-1.05 1.05M4.65 11.35L3.6 12.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+          </svg>
+          <svg id="icon-moon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M12.75 9.9A5.25 5.25 0 0 1 6.1 3.25a5.5 5.5 0 1 0 6.65 6.65z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="shortcuts-popover hidden" id="shortcuts-popover" role="dialog" aria-label="Keyboard shortcuts">
+      <h2>Keyboard Shortcuts <button type="button" class="drop-clear" id="shortcuts-close" aria-label="Close">Esc</button></h2>
+      <div class="shortcut-row"><span>Weld slices</span><kbd>Ctrl+Enter</kbd></div>
+      <div class="shortcut-row"><span>Toggle shortcuts</span><kbd>?</kbd></div>
+      <div class="shortcut-row"><span>Close popover</span><kbd>Esc</kbd></div>
+    </div>
+
+    <!-- WELD TAB -->
+    <main class="studio-body" id="tab-weld">
+      <aside class="control-rail">
+        <div class="rail-scroll">
+          <section class="rail-sec">
+            <div class="sec-head">
+              <h2 class="sec-title">01 / Slices</h2>
+              <button type="button" class="link-btn" id="load-sample-btn">Try sample vase</button>
+            </div>
+            <div class="drop-stack">
+              <div class="drop-zone" id="zone-normal" tabindex="0" role="button" aria-label="Drop or select normal slice">
+                <input type="file" id="input-normal" class="hidden" accept=".gcode,.bgcode,.3mf">
+                <div class="drop-top">
+                  <span class="drop-tag tag-normal">Normal slice</span>
+                  <button type="button" class="drop-clear hidden" id="clear-normal">Clear</button>
+                </div>
+                <div class="drop-label" id="label-normal">Drop .gcode, .bgcode, or .gcode.3mf</div>
+                <div class="drop-hint" id="hint-normal">Spiral Vase OFF. Click or drag file here.</div>
+                <div class="plate-row hidden" id="plate-wrap-normal">
+                  <label for="plate-normal">Plate</label>
+                  <div class="select-wrap">
+                    <select class="custom-select mono" id="plate-normal"></select>
+                    <svg class="select-chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"/></svg>
+                  </div>
+                </div>
+              </div>
+
+              <div class="drop-zone" id="zone-vase" tabindex="0" role="button" aria-label="Drop or select spiral vase slice">
+                <input type="file" id="input-vase" class="hidden" accept=".gcode,.bgcode,.3mf">
+                <div class="drop-top">
+                  <span class="drop-tag tag-vase">Spiral vase slice</span>
+                  <button type="button" class="drop-clear hidden" id="clear-vase">Clear</button>
+                </div>
+                <div class="drop-label" id="label-vase">Drop .gcode, .bgcode, or .gcode.3mf</div>
+                <div class="drop-hint" id="hint-vase">Spiral Vase ON. Click or drag file here.</div>
+                <div class="plate-row hidden" id="plate-wrap-vase">
+                  <label for="plate-vase">Plate</label>
+                  <div class="select-wrap">
+                    <select class="custom-select mono" id="plate-vase"></select>
+                    <svg class="select-chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"/></svg>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="slot-actions">
+              <button type="button" class="bar-btn" id="swap-btn" disabled>Swap slices</button>
+              <span class="field-hint" id="range-hint">Same plate, same layer height at seam.</span>
+            </div>
+            <div class="inline-alert alert-warn hidden" id="slot-warning" style="margin-top:9px;"></div>
+            <div class="inline-alert hidden" id="slot-error" style="margin-top:9px;"></div>
+          </section>
+
+          <section class="rail-sec">
+            <div class="sec-head">
+              <h2 class="sec-title">02 / Cut &amp; Order</h2>
+            </div>
+            <div class="field-stack">
+              <div class="seg-bar" role="group" aria-label="Weld recipe presets">
+                <button type="button" class="seg-opt active" data-preset="base-vase">Base + Vase</button>
+                <button type="button" class="seg-opt" data-preset="ornament">Ornament tip</button>
+                <button type="button" class="seg-opt" data-preset="base-vase-lid">Base + Lid</button>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="cuts-input">Cut height(s) --at (mm)</label>
+                <input type="text" id="cuts-input" class="text-input text-input-mono" placeholder="6.2 or 6.2, 30.2" autocomplete="off">
+                <span class="field-hint" id="cuts-hint">Snaps down to a real layer boundary. Separate multiple cuts with commas or spaces.</span>
+              </div>
+
+              <label class="switch-row">
+                <span class="switch-copy">
+                  <span class="switch-title">Vase first (<span class="mono">--vase-first</span>)</span>
+                  <span class="switch-sub">Spiral vase below the first cut, solid normal above (closed ornament tip).</span>
+                </span>
+                <span class="sw-control">
+                  <input type="checkbox" class="sw-input" id="vase-first">
+                  <span class="sw-track"><span class="sw-thumb"></span></span>
+                </span>
+              </label>
+            </div>
+          </section>
+
+          <section class="rail-sec">
+            <details class="adv-drawer">
+              <summary>
+                <span class="sec-title">03 / Advanced</span>
+                <svg class="adv-chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"/></svg>
+              </summary>
+              <div class="adv-body">
+                <div class="field-row">
+                  <div class="field">
+                    <label class="field-label" for="start-flow">Start flow</label>
+                    <input type="text" id="start-flow" class="text-input text-input-mono" placeholder="auto (0.80)" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="finish-flow">Finish flow</label>
+                    <input type="text" id="finish-flow" class="text-input text-input-mono" placeholder="auto (0.25)" autocomplete="off">
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label class="field-label" for="scarf-length">Scarf mm</label>
+                    <input type="text" id="scarf-length" class="text-input text-input-mono" value="0" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="pressure-advance">PA seconds</label>
+                    <input type="text" id="pressure-advance" class="text-input text-input-mono" value="0" autocomplete="off">
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="output-format">Output format</label>
+                  <div class="select-wrap">
+                    <select class="custom-select mono" id="output-format">
+                      <option value="gcode">.gcode (relative M83 text)</option>
+                      <option value="bgcode">.bgcode (deflate + MeatPack + CRC32)</option>
+                      <option value="3mf" id="opt-3mf" disabled>.gcode.3mf (requires a .gcode.3mf input)</option>
+                    </select>
+                    <svg class="select-chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"/></svg>
+                  </div>
+                </div>
+                <label class="switch-row">
+                  <span class="switch-copy">
+                    <span class="switch-title">Seam retract</span>
+                    <span class="switch-sub">Retract before seam travel; state is always matched.</span>
+                  </span>
+                  <span class="sw-control">
+                    <input type="checkbox" class="sw-input" id="seam-retract" checked>
+                    <span class="sw-track"><span class="sw-thumb"></span></span>
+                  </span>
+                </label>
+                <label class="switch-row">
+                  <span class="switch-copy">
+                    <span class="switch-title">Force incompatible (<span class="mono">--force</span>)</span>
+                    <span class="switch-sub">Warn instead of blocking profile mismatches.</span>
+                  </span>
+                  <span class="sw-control">
+                    <input type="checkbox" class="sw-input" id="force-compat">
+                    <span class="sw-track"><span class="sw-thumb"></span></span>
+                  </span>
+                </label>
+              </div>
+            </details>
+          </section>
+        </div>
+
+        <footer class="rail-footer">
+          <div class="rail-caption">
+            <span>100% local WASM · zero uploads</span>
+            <span class="mono">Ctrl+Enter</span>
+          </div>
+          <button type="button" class="cta-btn" id="weld-btn" disabled>Weld Slices</button>
+          <div class="inline-alert hidden" id="weld-error"></div>
+        </footer>
+      </aside>
+
+      <section class="studio-stage">
+        <div class="stage-view stage-idle stage-dots" id="weld-idle">
+          <div class="idle-wrap">
+            <div class="idle-hero">
+              <div class="idle-eyebrow">Rust core · WebAssembly · Zero install</div>
+              <h1>Weld normal and spiral vase slices directly in your browser.</h1>
+              <p>Drop a normal slice and a spiral vase slice of the same plate (.gcode, .bgcode, or .gcode.3mf). Output always uses relative extrusion (M83) with matched retractions and seam flow ramps. Nothing leaves your machine.</p>
+            </div>
+            <div class="idle-actions">
+              <button type="button" class="bar-btn bar-btn-primary" id="hero-sample-btn">Load sample vase</button>
+              <button type="button" class="bar-btn" id="hero-ornament-btn">Try closed-tip ornament preset</button>
+            </div>
+            <div class="pipe-strip">
+              <div class="pipe-node">
+                <span class="pipe-num">01</span>
+                <span class="pipe-name">Parse</span>
+                <span class="pipe-desc">.gcode / .bgcode / .3mf</span>
+              </div>
+              <div class="pipe-node">
+                <span class="pipe-num">02</span>
+                <span class="pipe-name">Verify Band</span>
+                <span class="pipe-desc">Z ladder &amp; placement</span>
+              </div>
+              <div class="pipe-node">
+                <span class="pipe-num">03</span>
+                <span class="pipe-name">Weld Seam</span>
+                <span class="pipe-desc">M83 + ramp + retract</span>
+              </div>
+              <div class="pipe-node">
+                <span class="pipe-num">04</span>
+                <span class="pipe-name">Check &amp; Preview</span>
+                <span class="pipe-desc">4 checks + bead plot</span>
+              </div>
+            </div>
+            <div class="spec-table">
+              <div class="spec-cell">
+                <span class="spec-k">Closed ornament tips</span>
+                <span class="spec-v">Use Ornament tip (--vase-first --at Z) for spiral body + solid top.</span>
+              </div>
+              <div class="spec-cell">
+                <span class="spec-k">Raw .stl / .step files</span>
+                <span class="spec-v">Slicing requires a desktop slicer or CLI vaseweld auto (Prusa/Orca/Bambu).</span>
+              </div>
+              <div class="spec-cell">
+                <span class="spec-k">Cura note</span>
+                <span class="spec-v">Auto mode does not drive Cura yet; drop two Cura slices manually.</span>
+              </div>
+            </div>
+            <div class="idle-foot">
+              Built by Christo Bosch / Booyaka101 · <a href="https://github.com/Booyaka101/vaseweld" target="_blank" rel="noopener">Source on GitHub</a> · <a href="samples.html">Static sample index</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="stage-view hidden" id="weld-result">
+          <div class="result-bar">
+            <div class="result-left">
+              <span class="status-pill status-ok" id="result-pill"><span class="pill-dot"></span><span id="result-pill-text">CHECK OK</span></span>
+              <span class="mono" id="result-filename" style="font-size:12px;color:var(--ink-2);"></span>
+            </div>
+            <div class="result-actions">
+              <button type="button" class="bar-btn bar-btn-primary" id="download-btn">Download welded file</button>
+              <button type="button" class="bar-btn" id="copy-summary-btn">Copy summary</button>
+            </div>
+          </div>
+          <div class="metric-bar" id="weld-metrics"></div>
+          <div class="stage-scroll">
+            <div class="legend-bar">
+              <div class="legend-items" id="weld-legend"></div>
+              <span class="mono" id="weld-stats-note" style="color:var(--ink-3);"></span>
+            </div>
+            <div class="canvas-grid">
+              <div class="canvas-panel">
+                <canvas id="weld-top" class="cv-top" width="520" height="520"></canvas>
+                <div class="canvas-cap"><span>From above</span><span>bead width scaled</span></div>
+              </div>
+              <div class="canvas-panel">
+                <canvas id="weld-side" class="cv-side" width="380" height="520"></canvas>
+                <div class="canvas-cap"><span>From the front</span><span>cumulative Z</span></div>
+              </div>
+            </div>
+            <div class="scrubber-bar">
+              <button type="button" class="bar-btn" id="weld-play">Play</button>
+              <input type="range" id="weld-slider" min="1" value="1" aria-label="Layer preview slider">
+              <span class="readout" id="weld-readout"></span>
+              <div class="cut-jumps" id="weld-cut-jumps"></div>
+              <label class="toggle-chip">
+                <span class="sw-control sw-compact">
+                  <input type="checkbox" class="sw-input" id="weld-stack">
+                  <span class="sw-track"><span class="sw-thumb"></span></span>
+                </span>
+                <span>Stack top</span>
+              </label>
+            </div>
+            <div class="log-box">
+              <div class="log-head">Plan &amp; Check Report</div>
+              <div id="weld-log"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- CHECK TAB -->
+    <main class="studio-body hidden" id="tab-check">
+      <aside class="control-rail">
+        <div class="rail-scroll">
+          <section class="rail-sec">
+            <div class="sec-head">
+              <h2 class="sec-title">01 / Inspect File</h2>
+              <button type="button" class="link-btn" id="check-sample-btn">Load sample weld</button>
+            </div>
+            <div class="drop-zone" id="zone-check" tabindex="0" role="button" aria-label="Drop or select file to check">
+              <input type="file" id="input-check" class="hidden" accept=".gcode,.bgcode,.3mf">
+              <div class="drop-top">
+                <span class="drop-tag tag-check">Single file</span>
+                <button type="button" class="drop-clear hidden" id="clear-check">Clear</button>
+              </div>
+              <div class="drop-label" id="label-check">Drop .gcode, .bgcode, or .gcode.3mf</div>
+              <div class="drop-hint" id="hint-check">Runs Z monotonic, E coherence, retraction balance, and temperature checks.</div>
+              <div class="plate-row hidden" id="plate-wrap-check">
+                <label for="plate-check">Plate</label>
+                <div class="select-wrap">
+                  <select class="custom-select mono" id="plate-check"></select>
+                  <svg class="select-chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"/></svg>
+                </div>
+              </div>
+            </div>
+            <div class="inline-alert hidden" id="check-error" style="margin-top:9px;"></div>
+          </section>
+        </div>
+        <footer class="rail-footer">
+          <div class="rail-caption"><span>Sanity checks only</span><span class="mono">Not firmware sim</span></div>
+        </footer>
+      </aside>
+
+      <section class="studio-stage">
+        <div class="stage-view stage-idle stage-dots" id="check-idle">
+          <div class="idle-wrap">
+            <div class="idle-hero">
+              <div class="idle-eyebrow">Check &amp; Preview</div>
+              <h1>Inspect any G-code, .bgcode, or .gcode.3mf locally.</h1>
+              <p>Verifies monotonic Z while extruding, relative/absolute E coherence, balanced retractions, and blocking temperature waits inside the print body.</p>
+            </div>
+          </div>
+        </div>
+        <div class="stage-view hidden" id="check-result">
+          <div class="result-bar">
+            <div class="result-left">
+              <span class="status-pill status-ok" id="check-pill"><span class="pill-dot"></span><span id="check-pill-text">OK</span></span>
+              <span class="mono" id="check-filename" style="font-size:12px;color:var(--ink-2);"></span>
+            </div>
+          </div>
+          <div class="metric-bar" id="check-metrics"></div>
+          <div class="stage-scroll">
+            <div class="canvas-grid">
+              <div class="canvas-panel">
+                <canvas id="check-top" class="cv-top" width="520" height="520"></canvas>
+                <div class="canvas-cap"><span>From above</span><span>bead width scaled</span></div>
+              </div>
+              <div class="canvas-panel">
+                <canvas id="check-side" class="cv-side" width="380" height="520"></canvas>
+                <div class="canvas-cap"><span>From the front</span><span>cumulative Z</span></div>
+              </div>
+            </div>
+            <div class="scrubber-bar">
+              <button type="button" class="bar-btn" id="check-play">Play</button>
+              <input type="range" id="check-slider" min="1" value="1" aria-label="Check layer preview slider">
+              <span class="readout" id="check-readout"></span>
+              <div class="cut-jumps" id="check-cut-jumps"></div>
+              <label class="toggle-chip">
+                <span class="sw-control sw-compact">
+                  <input type="checkbox" class="sw-input" id="check-stack">
+                  <span class="sw-track"><span class="sw-thumb"></span></span>
+                </span>
+                <span>Stack top</span>
+              </label>
+            </div>
+            <div class="log-box">
+              <div class="log-head">Check Results</div>
+              <div id="check-log"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- SAMPLES TAB -->
+    <main class="studio-body single-col hidden" id="tab-samples">
+      <section class="studio-stage" style="overflow-y:auto;">
+        <div class="samples-wrap">
+          <div class="samples-head">
+            <h2>Committed Sample Welds</h2>
+            <p>Three welds built from <span class="mono">examples/vase_normal_40mm.gcode</span> and <span class="mono">examples/vase_spiral_40mm.gcode</span> (PrusaSlicer 2.9.6, 0.2 mm layers). Open any standalone preview or load the source slices into the live WASM welder.</p>
+          </div>
+          <div class="sample-ledger">
+            <div class="sample-row">
+              <div>
+                <h3 class="sample-name">vase-above</h3>
+                <p class="sample-desc">Solid base with spiral vase starting at Z=6.2, just under the belly.</p>
+                <div class="sample-meta">normal -> vase · --at 6.2 · check: OK</div>
+              </div>
+              <div class="sample-actions">
+                <button type="button" class="bar-btn" data-run-preset="base-vase">Open in welder</button>
+                <a class="bar-btn bar-btn-primary" href="vase-above.html">Static preview</a>
+              </div>
+            </div>
+            <div class="sample-row">
+              <div>
+                <h3 class="sample-name">vase-below (ornament closed tip)</h3>
+                <p class="sample-desc">Spiral vase body with a solid normal top from Z=30.2 so the neck and tip close cleanly.</p>
+                <div class="sample-meta">vase -> normal · --vase-first --at 30.2 · check: OK</div>
+              </div>
+              <div class="sample-actions">
+                <button type="button" class="bar-btn" data-run-preset="ornament">Open in welder</button>
+                <a class="bar-btn bar-btn-primary" href="vase-below.html">Static preview</a>
+              </div>
+            </div>
+            <div class="sample-row">
+              <div>
+                <h3 class="sample-name">base-vase-lid</h3>
+                <p class="sample-desc">Solid base, spiral body from Z=6.2, and solid neck and lip from Z=30.2.</p>
+                <div class="sample-meta">normal -> vase -> normal · --at 6.2 --at 30.2 · check: OK</div>
+              </div>
+              <div class="sample-actions">
+                <button type="button" class="bar-btn" data-run-preset="base-vase-lid">Open in welder</button>
+                <a class="bar-btn bar-btn-primary" href="base-vase-lid.html">Static preview</a>
+              </div>
+            </div>
+          </div>
+          <div class="idle-foot">
+            Classic index: <a href="samples.html">samples.html</a> · CLI auto mode: <span class="mono">vaseweld auto vase.3mf --at 6.2 -o hybrid.gcode</span> · Christo Bosch / Booyaka101
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+  (function () {
+    "use strict";
+
+    const THEME_KEY = "booyaka:theme";
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+
+    const state = {
+      wasm: null,
+      wasmReady: false,
+      slots: {
+        normal: { name: "", bytes: null, info: null, plate: 0 },
+        vase: { name: "", bytes: null, info: null, plate: 0 },
+        check: { name: "", bytes: null, info: null, plate: 0 }
+      },
+      preset: "base-vase",
+      sampleLoaded: false,
+      lastDownload: null,
+      downloadUrl: null,
+      lastSummaryText: ""
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function applyTheme(theme) {
+      document.documentElement.dataset.theme = theme;
+      const dark = theme === "dark";
+      $("icon-sun").classList.toggle("hidden", !dark);
+      $("icon-moon").classList.toggle("hidden", dark);
+      weldPreview.redraw();
+      checkPreview.redraw();
+    }
+
+    function initialTheme() {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === "light" || saved === "dark") return saved;
+      return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+
+    function themeColors() {
+      const cs = getComputedStyle(document.documentElement);
+      return {
+        normal: cs.getPropertyValue("--steel").trim() || "#2a5d8a",
+        vase: cs.getPropertyValue("--accent").trim() || "#c24d2c"
+      };
+    }
+
+    function formatBytes(n) {
+      if (n >= 1048576) return (n / 1048576).toFixed(2) + " MB";
+      if (n >= 1024) return (n / 1024).toFixed(1) + " KB";
+      return n + " B";
+    }
+
+    function parseCuts(text) {
+      const raw = text.trim();
+      if (!raw) return { ok: false, error: "Enter at least one cut height in mm." };
+      const tokens = raw.split(/[\s,;]+/).filter(Boolean);
+      const cuts = [];
+      for (const tok of tokens) {
+        const val = Number(tok);
+        if (!Number.isFinite(val)) {
+          return { ok: false, error: "Invalid cut height: '" + tok + "'." };
+        }
+        cuts.push(val);
+      }
+      return { ok: true, cuts };
+    }
+
+    function parseOptionalFloat(id, label) {
+      const raw = $(id).value.trim();
+      if (!raw) return { ok: true, value: null };
+      const val = Number(raw);
+      if (!Number.isFinite(val)) return { ok: false, error: label + " must be a finite number." };
+      return { ok: true, value: val };
+    }
+
+    function createPreviewController(prefix) {
+      const topCanvas = $(prefix + "-top");
+      const sideCanvas = $(prefix + "-side");
+      const slider = $(prefix + "-slider");
+      const readout = $(prefix + "-readout");
+      const playBtn = $(prefix + "-play");
+      const stack = $(prefix + "-stack");
+      const jumps = $(prefix + "-cut-jumps");
+      let data = null;
+      let cutSet = new Set();
+      let timer = null;
+      let queued = false;
+
+      function fit(canvas, w, h) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const box = canvas.getBoundingClientRect();
+        const width = Math.max(box.width, 1);
+        const height = Math.max(box.height, 1);
+        canvas.width = Math.max(1, Math.round(width * dpr));
+        canvas.height = Math.max(1, Math.round(height * dpr));
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const pad = 14;
+        const safeW = Math.max(w, 0.001);
+        const safeH = Math.max(h, 0.001);
+        const scale = Math.min((width - 2 * pad) / safeW, (height - 2 * pad) / safeH);
+        return { ctx, scale, width, height };
+      }
+
+      function strokePts(ctx, pts, project) {
+        ctx.beginPath();
+        for (let i = 0; i < pts.length; i += 2) {
+          const p = project(pts[i], pts[i + 1]);
+          if (i) ctx.lineTo(p[0], p[1]);
+          else ctx.moveTo(p[0], p[1]);
+        }
+        ctx.stroke();
+      }
+
+      function draw() {
+        if (!data || !data.layers.length) return;
+        const layers = data.layers;
+        const roles = data.roles;
+        const colours = themeColors();
+        const [minX, minY, maxX, maxY] = data.bounds;
+        const minZ = layers[0].z;
+        const maxZ = layers[layers.length - 1].z;
+        const upto = Math.min(Math.max(+slider.value || 1, 1), layers.length);
+        const z = layers[upto - 1].z;
+        readout.textContent = "layer " + upto + "/" + layers.length + " · Z " + z.toFixed(2) + " mm" +
+          (cutSet.has(upto) ? " · seam" : "");
+
+        const w = maxX - minX;
+        const h = maxY - minY;
+        const a = fit(topCanvas, w, h);
+        a.ctx.clearRect(0, 0, a.width, a.height);
+        const ox = (a.width - w * a.scale) / 2;
+        const oy = (a.height - h * a.scale) / 2;
+        const toTop = (x, y) => [ox + (x - minX) * a.scale, a.height - oy - (y - minY) * a.scale];
+
+        const zSpan = Math.max(maxZ - minZ, 0.001);
+        const b = fit(sideCanvas, w, zSpan);
+        b.ctx.clearRect(0, 0, b.width, b.height);
+        const sx = (b.width - w * b.scale) / 2;
+        const sy = (b.height - zSpan * b.scale) / 2;
+        const toSide = (x, zz) => [sx + (x - minX) * b.scale, b.height - sy - (zz - minZ) * b.scale];
+
+        a.ctx.lineCap = b.ctx.lineCap = "round";
+        a.ctx.lineJoin = b.ctx.lineJoin = "round";
+        const topFrom = stack.checked ? 1 : Math.max(1, upto - 1);
+
+        for (let i = 1; i <= upto; i++) {
+          const layer = layers[i - 1];
+          const col = roles[i - 1] === "vase" ? colours.vase : colours.normal;
+          b.ctx.globalAlpha = i === upto ? 1 : 0.35 + 0.65 * (i / upto);
+          b.ctx.strokeStyle = col;
+          for (const path of layer.paths) {
+            b.ctx.lineWidth = Math.max(path.w * b.scale, 0.6);
+            b.ctx.beginPath();
+            for (let k = 0; k < path.p.length; k += 2) {
+              const pt = toSide(path.p[k], layer.z);
+              if (k) b.ctx.lineTo(pt[0], pt[1]);
+              else b.ctx.moveTo(pt[0], pt[1]);
+            }
+            b.ctx.stroke();
+          }
+          if (i < topFrom) continue;
+          a.ctx.globalAlpha = i === upto ? 1 : 0.22;
+          a.ctx.strokeStyle = col;
+          for (const path of layer.paths) {
+            a.ctx.lineWidth = Math.max(path.w * a.scale, 0.6);
+            strokePts(a.ctx, path.p, toTop);
+          }
+        }
+        a.ctx.globalAlpha = b.ctx.globalAlpha = 1;
+      }
+
+      function schedule() {
+        if (queued || !data) return;
+        queued = true;
+        requestAnimationFrame(() => { queued = false; draw(); });
+      }
+
+      function stopPlay() {
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+          playBtn.textContent = "Play";
+        }
+      }
+
+      playBtn.onclick = () => {
+        if (!data) return;
+        if (timer) { stopPlay(); return; }
+        playBtn.textContent = "Pause";
+        if (+slider.value >= data.layers.length) slider.value = 1;
+        timer = setInterval(() => {
+          slider.value = +slider.value + 1;
+          draw();
+          if (+slider.value >= data.layers.length) stopPlay();
+        }, 1000 / 60);
+      };
+      slider.oninput = schedule;
+      stack.onchange = schedule;
+      window.addEventListener("resize", schedule);
+
+      return {
+        load(preview) {
+          stopPlay();
+          data = preview;
+          cutSet = new Set(preview.cuts || []);
+          slider.max = String(preview.layers.length);
+          slider.value = String(cutSet.size ? Math.min(...preview.cuts) : preview.layers.length);
+          jumps.textContent = "";
+          for (const cutLayer of (preview.cuts || [])) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "bar-btn mono";
+            btn.textContent = "L" + cutLayer;
+            btn.title = "Jump to seam at layer " + cutLayer;
+            btn.onclick = () => { stopPlay(); slider.value = String(cutLayer); draw(); };
+            jumps.appendChild(btn);
+          }
+          requestAnimationFrame(draw);
+        },
+        redraw: schedule
+      };
+    }
+
+    const weldPreview = createPreviewController("weld");
+    const checkPreview = createPreviewController("check");
+
+    function wasmCopyIn(bytes) {
+      const len = bytes.length;
+      if (!len) return { ptr: 0, len: 0 };
+      const ptr = state.wasm.vw_alloc(len);
+      if (!ptr) throw new Error("WASM out of memory allocating " + len + " bytes");
+      new Uint8Array(state.wasm.memory.buffer, ptr, len).set(bytes);
+      return { ptr, len };
+    }
+
+    function wasmFree(buf) {
+      if (buf && buf.ptr && buf.len) state.wasm.vw_free(buf.ptr, buf.len);
+    }
+
+    function wasmReadBuf(getPtr, getLen) {
+      const ptr = getPtr();
+      const len = getLen();
+      if (!len) return new Uint8Array(0);
+      return new Uint8Array(state.wasm.memory.buffer.slice(ptr, ptr + len));
+    }
+
+    function wasmCallInspect(name, bytes, plate) {
+      const nb = wasmCopyIn(encoder.encode(name));
+      const db = wasmCopyIn(bytes);
+      try {
+        const code = state.wasm.vw_inspect(nb.ptr, nb.len, db.ptr, db.len, plate || 0);
+        const payload = JSON.parse(decoder.decode(wasmReadBuf(state.wasm.vw_out_ptr, state.wasm.vw_out_len)));
+        return { code, payload };
+      } finally {
+        wasmFree(nb);
+        wasmFree(db);
+        state.wasm.vw_clear();
+      }
+    }
+
+    function wasmCallCheck(name, bytes, plate) {
+      const nb = wasmCopyIn(encoder.encode(name));
+      const db = wasmCopyIn(bytes);
+      try {
+        const code = state.wasm.vw_check(nb.ptr, nb.len, db.ptr, db.len, plate || 0);
+        const payload = JSON.parse(decoder.decode(wasmReadBuf(state.wasm.vw_out_ptr, state.wasm.vw_out_len)));
+        return { code, payload };
+      } finally {
+        wasmFree(nb);
+        wasmFree(db);
+        state.wasm.vw_clear();
+      }
+    }
+
+    function wasmCallWeld(req, normalBytes, vaseBytes) {
+      const rb = wasmCopyIn(encoder.encode(JSON.stringify(req)));
+      const nb = wasmCopyIn(normalBytes);
+      const vb = wasmCopyIn(vaseBytes);
+      try {
+        const code = state.wasm.vw_weld(rb.ptr, rb.len, nb.ptr, nb.len, vb.ptr, vb.len);
+        const payload = JSON.parse(decoder.decode(wasmReadBuf(state.wasm.vw_out_ptr, state.wasm.vw_out_len)));
+        const download = code === 0 || code === 1
+          ? wasmReadBuf(state.wasm.vw_dl_ptr, state.wasm.vw_dl_len)
+          : null;
+        return { code, payload, download };
+      } finally {
+        wasmFree(rb);
+        wasmFree(nb);
+        wasmFree(vb);
+        state.wasm.vw_clear();
+      }
+    }
+
+    function isRawModelName(name) {
+      return /\.(stl|obj|step|stp|amf)$/i.test(name);
+    }
+
+    function setAlert(id, msg) {
+      const el = $(id);
+      if (!msg) {
+        el.classList.add("hidden");
+        el.textContent = "";
+      } else {
+        el.textContent = msg;
+        el.classList.remove("hidden");
+      }
+    }
+
+    function updateSlotControls() {
+      const n = state.slots.normal;
+      const v = state.slots.vase;
+      $("swap-btn").disabled = !(n.bytes && v.bytes);
+      const has3mf = (n.info && n.info.format === "3mf") || (v.info && v.info.format === "3mf");
+      const opt3mf = $("opt-3mf");
+      opt3mf.disabled = !has3mf;
+      opt3mf.textContent = has3mf
+        ? ".gcode.3mf (repack input template)"
+        : ".gcode.3mf (requires a .gcode.3mf input)";
+      if (!has3mf && $("output-format").value === "3mf") {
+        $("output-format").value = "gcode";
+      }
+
+      const warnings = [];
+      if (n.info && n.info.spiral_vase === true) {
+        warnings.push("Normal slot appears to have Spiral Vase enabled. Click Swap slices if reversed.");
+      }
+      if (v.info && v.info.spiral_vase === false) {
+        warnings.push("Spiral vase slot appears to have Spiral Vase disabled. Click Swap slices if reversed.");
+      }
+      setAlert("slot-warning", warnings.join(" "));
+
+      const targetInfo = v.info || n.info;
+      if (targetInfo) {
+        $("range-hint").textContent =
+          "Weldable Z " + targetInfo.weldable_min_z.toFixed(2) + " to " +
+          targetInfo.weldable_max_z.toFixed(2) + " mm";
+      } else {
+        $("range-hint").textContent = "Same plate, same layer height at seam.";
+      }
+
+      const ready = state.wasmReady && n.info && v.info && parseCuts($("cuts-input").value).ok;
+      $("weld-btn").disabled = !ready;
+    }
+
+    function populatePlateSelect(slot, plates, selected) {
+      const wrap = $("plate-wrap-" + slot);
+      const sel = $("plate-" + slot);
+      sel.textContent = "";
+      if (!plates || plates.length <= 1) {
+        wrap.classList.add("hidden");
+        return;
+      }
+      if (!selected) {
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = "Select plate...";
+        placeholder.disabled = true;
+        placeholder.selected = true;
+        sel.appendChild(placeholder);
+      }
+      for (const p of plates) {
+        const opt = document.createElement("option");
+        opt.value = String(p);
+        opt.textContent = "Plate " + p;
+        if (selected === p) opt.selected = true;
+        sel.appendChild(opt);
+      }
+      wrap.classList.remove("hidden");
+    }
+
+    function renderSlot(slot) {
+      const entry = state.slots[slot];
+      const zone = $("zone-" + slot);
+      const label = $("label-" + slot);
+      const hint = $("hint-" + slot);
+      const clearBtn = $("clear-" + slot);
+      zone.classList.remove("has-file", "has-error");
+
+      if (!entry.bytes) {
+        clearBtn.classList.add("hidden");
+        populatePlateSelect(slot, [], 0);
+        label.textContent = "Drop .gcode, .bgcode, or .gcode.3mf";
+        hint.textContent = slot === "normal"
+          ? "Spiral Vase OFF. Click or drag file here."
+          : slot === "vase"
+            ? "Spiral Vase ON. Click or drag file here."
+            : "Runs Z monotonic, E coherence, retraction balance, and temperature checks.";
+        return;
+      }
+
+      clearBtn.classList.remove("hidden");
+      label.textContent = entry.name;
+      if (entry.info) {
+        zone.classList.add("has-file");
+        const mode = entry.info.relative_e ? "M83" : "M82";
+        const plateTag = entry.info.selected_plate ? " · P" + entry.info.selected_plate : "";
+        hint.textContent = entry.info.format.toUpperCase() + plateTag + " · " +
+          entry.info.layer_count + " layers · Z " + entry.info.min_z.toFixed(2) + "-" +
+          entry.info.max_z.toFixed(2) + " · " + mode;
+        populatePlateSelect(slot, entry.info.plates, entry.info.selected_plate);
+      }
+    }
+
+    function clearSlot(slot) {
+      state.slots[slot] = { name: "", bytes: null, info: null, plate: 0 };
+      if (slot !== "check") {
+        state.sampleLoaded = false;
+        setAlert("slot-error", "");
+      } else {
+        setAlert("check-error", "");
+      }
+      renderSlot(slot);
+      updateSlotControls();
+    }
+
+    function loadBufferIntoSlot(slot, name, bytes, plate) {
+      const errId = slot === "check" ? "check-error" : "slot-error";
+      setAlert(errId, "");
+      if (!state.wasmReady) {
+        setAlert(errId, "WASM engine is still loading. Wait a moment and try again.");
+        return false;
+      }
+      if (isRawModelName(name)) {
+        setAlert(errId, name + " is a raw mesh. Slicing requires a slicer engine (run `vaseweld auto` for PrusaSlicer/OrcaSlicer/BambuStudio, or slice twice in your slicer and drop the two sliced files here). Cura auto mode is not yet implemented.");
+        return false;
+      }
+      const entry = { name, bytes, info: null, plate: plate || 0 };
+      state.slots[slot] = entry;
+      const { code, payload } = wasmCallInspect(name, bytes, plate || 0);
+      if (payload && payload.needs_plate) {
+        populatePlateSelect(slot, payload.plates, 0);
+        $("zone-" + slot).classList.add("has-error");
+        $("clear-" + slot).classList.remove("hidden");
+        $("label-" + slot).textContent = name;
+        $("hint-" + slot).textContent = "Multiple plates detected. Choose a plate below.";
+        setAlert(errId, payload.error);
+        updateSlotControls();
+        return false;
+      }
+      if (code !== 0 || !payload.ok) {
+        $("zone-" + slot).classList.add("has-error");
+        $("clear-" + slot).classList.remove("hidden");
+        $("label-" + slot).textContent = name;
+        $("hint-" + slot).textContent = "Could not parse slice.";
+        setAlert(errId, payload.error || "Failed to inspect file.");
+        updateSlotControls();
+        return false;
+      }
+      entry.info = payload;
+      entry.plate = payload.selected_plate || 0;
+      renderSlot(slot);
+      updateSlotControls();
+      if (slot === "check") runCheckFile();
+      return true;
+    }
+
+    function addMetric(container, key, value, cls) {
+      const seg = document.createElement("div");
+      seg.className = "metric-seg";
+      const k = document.createElement("span");
+      k.className = "metric-k";
+      k.textContent = key;
+      const v = document.createElement("span");
+      v.className = "metric-v" + (cls ? " " + cls : "");
+      v.textContent = value;
+      seg.appendChild(k);
+      seg.appendChild(v);
+      container.appendChild(seg);
+    }
+
+    function addLogRow(container, text, sev) {
+      const row = document.createElement("div");
+      row.className = "log-row";
+      row.dataset.sev = sev;
+      row.textContent = text;
+      container.appendChild(row);
+    }
+
+    function renderCheckReport(logEl, check, summary, warnings, statsRemoved) {
+      logEl.textContent = "";
+      addLogRow(logEl, summary, check.ok ? "ok" : "err");
+      for (const p of check.problems || []) {
+        addLogRow(logEl, "line " + p.line + " [" + p.check + "]: " + p.message, "err");
+      }
+      for (const w of warnings || []) {
+        addLogRow(logEl, "warning: " + w, "warn");
+      }
+      if (statsRemoved && statsRemoved.length) {
+        addLogRow(logEl, "note: removed " + statsRemoved.join(" and ") + ", which cannot be recomputed from these two files", "info");
+      }
+    }
+
+    function runCheckFile() {
+      const entry = state.slots.check;
+      if (!entry.bytes || !entry.info) return;
+      setAlert("check-error", "");
+      const { code, payload } = wasmCallCheck(entry.name, entry.bytes, entry.plate || 0);
+      if (code === 2 || !payload.ok) {
+        setAlert("check-error", payload.error || "Check failed.");
+        return;
+      }
+      $("check-idle").classList.add("hidden");
+      $("check-result").classList.remove("hidden");
+      const ok = payload.check.ok;
+      const pill = $("check-pill");
+      pill.className = "status-pill " + (ok ? "status-ok" : "status-err");
+      $("check-pill-text").textContent = ok ? "CHECK OK" : "CHECK FAIL";
+      $("check-filename").textContent = entry.name;
+
+      const m = $("check-metrics");
+      m.textContent = "";
+      addMetric(m, "LAYERS", String(payload.preview.layers.length));
+      addMetric(m, "E MODE", payload.check.relative_e ? "relative (M83)" : "absolute (M82)");
+      addMetric(m, "TEMP", String(payload.check.temperature_timelines));
+      addMetric(m, "RETRACT", payload.check.retract_length.toFixed(2) + " mm");
+      addMetric(m, "PROBLEMS", String(payload.check.problems.length), ok ? "metric-ok" : "metric-warn");
+
+      const log = $("check-log");
+      renderCheckReport(log, payload.check, payload.summary, [], []);
+      checkPreview.load(payload.preview);
+    }
+
+    function runWeld() {
+      setAlert("weld-error", "");
+      const n = state.slots.normal;
+      const v = state.slots.vase;
+      if (!state.wasmReady || !n.info || !v.info) return;
+      const cutsParsed = parseCuts($("cuts-input").value);
+      if (!cutsParsed.ok) { setAlert("weld-error", cutsParsed.error); return; }
+      const sf = parseOptionalFloat("start-flow", "Start flow");
+      if (!sf.ok) { setAlert("weld-error", sf.error); return; }
+      const ff = parseOptionalFloat("finish-flow", "Finish flow");
+      if (!ff.ok) { setAlert("weld-error", ff.error); return; }
+      const scarf = parseOptionalFloat("scarf-length", "Scarf length");
+      if (!scarf.ok) { setAlert("weld-error", scarf.error); return; }
+      const pa = parseOptionalFloat("pressure-advance", "Pressure advance");
+      if (!pa.ok) { setAlert("weld-error", pa.error); return; }
+
+      const req = {
+        normal_name: n.name,
+        vase_name: v.name,
+        cuts: cutsParsed.cuts,
+        vase_first: $("vase-first").checked,
+        start_flow: sf.value,
+        finish_flow: ff.value,
+        seam_retract: $("seam-retract").checked,
+        pressure_advance: pa.value || 0,
+        scarf_length: scarf.value || 0,
+        force: $("force-compat").checked,
+        normal_plate: n.plate || null,
+        vase_plate: v.plate || null,
+        output_format: $("output-format").value
+      };
+
+      const btn = $("weld-btn");
+      btn.disabled = true;
+      btn.textContent = "Welding...";
+      requestAnimationFrame(() => {
+        try {
+          const { code, payload, download } = wasmCallWeld(req, n.bytes, v.bytes);
+          if (code === 2 || !payload.ok) {
+            setAlert("weld-error", payload.error || "Weld failed.");
+            return;
+          }
+          if (state.downloadUrl) URL.revokeObjectURL(state.downloadUrl);
+          state.lastDownload = { bytes: download, filename: payload.filename, mime: payload.mime };
+          const blob = new Blob([download], { type: payload.mime });
+          state.downloadUrl = URL.createObjectURL(blob);
+          state.lastSummaryText = payload.summary.concat([payload.check_summary]).join("\n");
+
+          $("weld-idle").classList.add("hidden");
+          $("weld-result").classList.remove("hidden");
+          const ok = payload.check.ok;
+          $("result-pill").className = "status-pill " + (ok ? "status-ok" : "status-err");
+          $("result-pill-text").textContent = ok ? "CHECK OK" : "CHECK FAIL";
+          $("result-filename").textContent = payload.filename + " · " + formatBytes(payload.output_bytes);
+          $("download-btn").textContent = "Download " + payload.filename;
+
+          const m = $("weld-metrics");
+          m.textContent = "";
+          addMetric(m, "LAYERS", String(payload.preview.layers.length));
+          addMetric(m, "CUTS", payload.cuts.map((c) => "Z=" + c.z.toFixed(2) + " (L" + c.layer + ")").join(", "));
+          addMetric(m, "E MODE", payload.e_mode_note.includes("converted") ? "M83 (converted)" : "M83");
+          if (payload.filament_mm != null) {
+            const g = payload.filament_g != null ? " / " + payload.filament_g.toFixed(1) + " g" : "";
+            addMetric(m, "FILAMENT", (payload.filament_mm / 1000).toFixed(2) + " m" + g);
+          }
+          addMetric(m, "LINES", String(payload.line_count));
+          addMetric(m, "CHECK", ok ? "OK" : payload.check.problems.length + " issue(s)", ok ? "metric-ok" : "metric-warn");
+
+          const legend = $("weld-legend");
+          legend.textContent = "";
+          for (const sec of payload.preview.sections || []) {
+            const item = document.createElement("span");
+            item.className = "legend-key";
+            const sw = document.createElement("i");
+            sw.className = "legend-swatch " + (sec.role === "vase" ? "swatch-vase" : "swatch-normal");
+            item.appendChild(sw);
+            item.appendChild(document.createTextNode("L" + sec.first + "-" + sec.last + " " + sec.role));
+            legend.appendChild(item);
+          }
+          $("weld-stats-note").textContent = payload.stats_note || "";
+
+          const log = $("weld-log");
+          log.textContent = "";
+          for (const line of payload.summary) {
+            addLogRow(log, line, "info");
+          }
+          addLogRow(log, payload.check_summary, ok ? "ok" : "err");
+          for (const p of payload.check.problems || []) {
+            addLogRow(log, "line " + p.line + " [" + p.check + "]: " + p.message, "err");
+          }
+          for (const w of payload.warnings || []) {
+            addLogRow(log, "warning: " + w, "warn");
+          }
+          if (payload.stats_removed && payload.stats_removed.length) {
+            addLogRow(log, "note: removed " + payload.stats_removed.join(" and ") + ", which cannot be recomputed from these two files", "info");
+          }
+          weldPreview.load(payload.preview);
+        } catch (err) {
+          setAlert("weld-error", String(err && err.message ? err.message : err));
+        } finally {
+          btn.textContent = "Weld Slices";
+          updateSlotControls();
+        }
+      });
+    }
+
+    function applyPreset(presetName, updateCutsIfSample) {
+      state.preset = presetName;
+      for (const btn of document.querySelectorAll("[data-preset]")) {
+        btn.classList.toggle("active", btn.dataset.preset === presetName);
+      }
+      if (presetName === "base-vase") {
+        $("vase-first").checked = false;
+        if (updateCutsIfSample || state.sampleLoaded) $("cuts-input").value = "6.2";
+      } else if (presetName === "ornament") {
+        $("vase-first").checked = true;
+        if (updateCutsIfSample || state.sampleLoaded) $("cuts-input").value = "30.2";
+      } else if (presetName === "base-vase-lid") {
+        $("vase-first").checked = false;
+        if (updateCutsIfSample || state.sampleLoaded) $("cuts-input").value = "6.2, 30.2";
+      }
+      updateSlotControls();
+    }
+
+    async function loadSampleVase(presetName) {
+      setAlert("slot-error", "");
+      setAlert("weld-error", "");
+      if (!state.wasmReady) {
+        setAlert("slot-error", "WASM engine is still loading.");
+        return;
+      }
+      const btn = $("load-sample-btn");
+      btn.disabled = true;
+      btn.textContent = "Loading...";
+      try {
+        const [rn, rv] = await Promise.all([
+          fetch("./vase_normal_40mm.gcode"),
+          fetch("./vase_spiral_40mm.gcode")
+        ]);
+        if (!rn.ok || !rv.ok) throw new Error("Sample slices not found next to index.html.");
+        const [bn, bv] = await Promise.all([rn.arrayBuffer(), rv.arrayBuffer()]);
+        const okN = loadBufferIntoSlot("normal", "vase_normal_40mm.gcode", new Uint8Array(bn), 0);
+        const okV = loadBufferIntoSlot("vase", "vase_spiral_40mm.gcode", new Uint8Array(bv), 0);
+        if (okN && okV) {
+          state.sampleLoaded = true;
+          applyPreset(presetName || state.preset, true);
+          runWeld();
+        }
+      } catch (err) {
+        setAlert("slot-error", String(err && err.message ? err.message : err));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Try sample vase";
+      }
+    }
+
+    async function loadSampleCheck() {
+      setAlert("check-error", "");
+      try {
+        const r = await fetch("./vase-above.gcode");
+        if (!r.ok) throw new Error("Sample weld vase-above.gcode not found.");
+        const b = new Uint8Array(await r.arrayBuffer());
+        loadBufferIntoSlot("check", "vase-above.gcode", b, 0);
+      } catch (err) {
+        setAlert("check-error", String(err && err.message ? err.message : err));
+      }
+    }
+
+    function wireDropZone(slot) {
+      const zone = $("zone-" + slot);
+      const input = $("input-" + slot);
+      const clearBtn = $("clear-" + slot);
+      const plateSel = $("plate-" + slot);
+
+      function handleFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (slot !== "check") state.sampleLoaded = false;
+          loadBufferIntoSlot(slot, file.name, new Uint8Array(reader.result), 0);
+        };
+        reader.readAsArrayBuffer(file);
+      }
+
+      zone.addEventListener("click", (ev) => {
+        if (ev.target === clearBtn || ev.target === plateSel || ev.target.closest(".plate-row")) return;
+        input.click();
+      });
+      zone.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          if (ev.target === clearBtn || ev.target === plateSel) return;
+          ev.preventDefault();
+          input.click();
+        }
+      });
+      input.addEventListener("change", () => {
+        handleFile(input.files[0]);
+        input.value = "";
+      });
+      clearBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        clearSlot(slot);
+      });
+      plateSel.addEventListener("change", () => {
+        const entry = state.slots[slot];
+        if (!entry.bytes) return;
+        loadBufferIntoSlot(slot, entry.name, entry.bytes, Number(plateSel.value) || 0);
+      });
+      zone.addEventListener("dragover", (ev) => { ev.preventDefault(); zone.classList.add("drag-over"); });
+      zone.addEventListener("dragleave", () => zone.classList.remove("drag-over"));
+      zone.addEventListener("drop", (ev) => {
+        ev.preventDefault();
+        zone.classList.remove("drag-over");
+        handleFile(ev.dataTransfer.files[0]);
+      });
+    }
+
+    function switchTab(tab) {
+      for (const btn of document.querySelectorAll(".mode-tab")) {
+        const active = btn.dataset.tab === tab;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", String(active));
+      }
+      $("tab-weld").classList.toggle("hidden", tab !== "weld");
+      $("tab-check").classList.toggle("hidden", tab !== "check");
+      $("tab-samples").classList.toggle("hidden", tab !== "samples");
+      if (tab === "weld") weldPreview.redraw();
+      if (tab === "check") checkPreview.redraw();
+    }
+
+    function toggleShortcuts(forceState) {
+      const pop = $("shortcuts-popover");
+      const show = forceState !== undefined ? forceState : pop.classList.contains("hidden");
+      pop.classList.toggle("hidden", !show);
+    }
+
+    async function initWasm() {
+      const seg = $("wasm-seg");
+      const label = $("wasm-label");
+      try {
+        let instance;
+        if (WebAssembly.instantiateStreaming) {
+          try {
+            const res = await fetch("./vaseweld.wasm");
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            instance = (await WebAssembly.instantiateStreaming(res, {})).instance;
+          } catch (_) {
+            const res = await fetch("./vaseweld.wasm");
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            const buf = await res.arrayBuffer();
+            instance = (await WebAssembly.instantiate(buf, {})).instance;
+          }
+        } else {
+          const res = await fetch("./vaseweld.wasm");
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          instance = (await WebAssembly.instantiate(await res.arrayBuffer(), {})).instance;
+        }
+        state.wasm = instance.exports;
+        state.wasmReady = true;
+        state.wasm.vw_version();
+        const ver = decoder.decode(wasmReadBuf(state.wasm.vw_out_ptr, state.wasm.vw_out_len));
+        state.wasm.vw_clear();
+        $("brand-ver").textContent = "v" + ver;
+        seg.classList.add("telem-ok");
+        label.textContent = "WASM READY";
+        updateSlotControls();
+      } catch (err) {
+        seg.classList.add("telem-err");
+        label.textContent = "WASM ERROR";
+        setAlert("slot-error", "Failed to load vaseweld.wasm: " + String(err && err.message ? err.message : err));
+      }
+    }
+
+    wireDropZone("normal");
+    wireDropZone("vase");
+    wireDropZone("check");
+
+    for (const btn of document.querySelectorAll(".mode-tab")) {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    }
+    for (const btn of document.querySelectorAll("[data-preset]")) {
+      btn.addEventListener("click", () => applyPreset(btn.dataset.preset, false));
+    }
+    for (const btn of document.querySelectorAll("[data-run-preset]")) {
+      btn.addEventListener("click", () => {
+        switchTab("weld");
+        loadSampleVase(btn.dataset.runPreset);
+      });
+    }
+
+    $("swap-btn").addEventListener("click", () => {
+      const tmp = state.slots.normal;
+      state.slots.normal = state.slots.vase;
+      state.slots.vase = tmp;
+      renderSlot("normal");
+      renderSlot("vase");
+      updateSlotControls();
+    });
+    $("cuts-input").addEventListener("input", updateSlotControls);
+    $("vase-first").addEventListener("change", updateSlotControls);
+    $("weld-btn").addEventListener("click", runWeld);
+    $("load-sample-btn").addEventListener("click", () => loadSampleVase());
+    $("hero-sample-btn").addEventListener("click", () => loadSampleVase("base-vase"));
+    $("hero-ornament-btn").addEventListener("click", () => loadSampleVase("ornament"));
+    $("check-sample-btn").addEventListener("click", loadSampleCheck);
+
+    $("download-btn").addEventListener("click", () => {
+      if (!state.downloadUrl || !state.lastDownload) return;
+      const a = document.createElement("a");
+      a.href = state.downloadUrl;
+      a.download = state.lastDownload.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    });
+
+    $("copy-summary-btn").addEventListener("click", async () => {
+      if (!state.lastSummaryText) return;
+      try {
+        await navigator.clipboard.writeText(state.lastSummaryText);
+        const btn = $("copy-summary-btn");
+        btn.textContent = "Copied";
+        setTimeout(() => { btn.textContent = "Copy summary"; }, 1400);
+      } catch (_) {}
+    });
+
+    $("theme-toggle").addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      localStorage.setItem(THEME_KEY, next);
+      applyTheme(next);
+    });
+    $("shortcuts-toggle").addEventListener("click", () => toggleShortcuts());
+    $("shortcuts-close").addEventListener("click", () => toggleShortcuts(false));
+
+    document.addEventListener("keydown", (ev) => {
+      const tag = (ev.target && ev.target.tagName || "").toLowerCase();
+      const typing = tag === "input" || tag === "textarea" || tag === "select";
+      if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
+        if (!$("weld-btn").disabled && !$("tab-weld").classList.contains("hidden")) {
+          ev.preventDefault();
+          runWeld();
+        }
+      } else if (ev.key === "Escape") {
+        toggleShortcuts(false);
+      } else if (ev.key === "?" && !typing) {
+        ev.preventDefault();
+        toggleShortcuts();
+      }
+    });
+
+    applyTheme(initialTheme());
+    initWasm();
+  })();
+  </script>
+</body>
 </html>

@@ -1,17 +1,21 @@
 //! Turn a G-code file into a self-contained HTML page you can open and scrub through.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::fs;
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use regex::Regex;
 use serde::Serialize;
 
+#[cfg(not(target_arch = "wasm32"))]
 use crate::error::{Error, Result};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::files::atomic_write_text;
-use crate::parser::{
-    bead_width, config_float, parse_file, round_to, walk_each, Cursor, GcodeFile, StepKind,
-};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::parser::parse_file;
+use crate::parser::{bead_width, config_float, round_to, walk_each, Cursor, GcodeFile, StepKind};
 
 static BANNER_CUTS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"layer (\d+)\)").expect("valid"));
@@ -219,7 +223,17 @@ pub fn build(gcode: &GcodeFile) -> Preview {
     preview
 }
 
-pub fn render(preview: &Preview) -> String {
+#[derive(Debug, Clone, Serialize)]
+pub struct PreviewData<'a> {
+    pub name: &'a str,
+    pub bounds: [f64; 4],
+    pub cuts: &'a [usize],
+    pub roles: Vec<String>,
+    pub sections: &'a [Section],
+    pub layers: &'a [PreviewLayer],
+}
+
+pub fn to_data(preview: &Preview) -> PreviewData<'_> {
     let mut roles = vec!["normal".to_string(); preview.layers.len()];
     for section in &preview.sections {
         let start = section.first.saturating_sub(1);
@@ -228,16 +242,7 @@ pub fn render(preview: &Preview) -> String {
             *slot = section.role.clone();
         }
     }
-    #[derive(Serialize)]
-    struct PreviewData<'a> {
-        name: &'a str,
-        bounds: [f64; 4],
-        cuts: &'a [usize],
-        roles: &'a [String],
-        sections: &'a [Section],
-        layers: &'a [PreviewLayer],
-    }
-    let data = PreviewData {
+    PreviewData {
         name: &preview.name,
         bounds: [
             round_to(preview.bounds.0, 2),
@@ -246,10 +251,14 @@ pub fn render(preview: &Preview) -> String {
             round_to(preview.bounds.3, 2),
         ],
         cuts: &preview.cuts,
-        roles: &roles,
+        roles,
         sections: &preview.sections,
         layers: &preview.layers,
-    };
+    }
+}
+
+pub fn render(preview: &Preview) -> String {
+    let data = to_data(preview);
     let legend = preview
         .sections
         .iter()
@@ -282,6 +291,7 @@ pub fn render(preview: &Preview) -> String {
         .into_owned()
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn write(path: &Path, gcode_path: &Path, plate: Option<u32>) -> Result<PathBuf> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {

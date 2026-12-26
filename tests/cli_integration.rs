@@ -11,11 +11,14 @@ use vaseweld::bgcode::{
     ENCODING_MEATPACK, ENCODING_MEATPACK_COMMENTS, ENCODING_NONE,
 };
 use vaseweld::compat::check_compatible;
-use vaseweld::parser::parse_file;
+use vaseweld::parser::{parse_bytes, parse_file, parse_text};
 use vaseweld::preflight::check_plate;
 use vaseweld::preview;
-use vaseweld::threemf::{check_ratio_guard, patch_orca_project_3mf, repack_gcode_3mf};
-use vaseweld::validate::check as check_gcode;
+use vaseweld::threemf::{
+    check_ratio_guard, extract_plate_gcode_from_bytes, list_plates_from_bytes,
+    patch_orca_project_3mf, repack_gcode_3mf, repack_gcode_3mf_bytes,
+};
+use vaseweld::validate::{check as check_gcode, check_gcode as check_parsed};
 use vaseweld::weld::weld;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -573,4 +576,73 @@ fn validate_catches_common_bad_splices_and_preview_escapes() {
     let html = preview::render(&pv);
     assert!(!html.contains("</script><img"));
     assert!(html.contains(r"\u003c/script>"));
+}
+
+#[test]
+fn in_memory_bytes_pipeline_matches_file_apis() {
+    let td = TempDir::new().unwrap();
+    let normal_raw = fs::read(fixture("orcaslicer_normal_40mm.gcode")).unwrap();
+    let vase_raw = fs::read(fixture("orcaslicer_vase_40mm.gcode")).unwrap();
+    let normal_3mf_path = td.path().join("in_n.gcode.3mf");
+    let vase_3mf_path = td.path().join("in_v.gcode.3mf");
+    make_sliced_3mf(
+        &normal_3mf_path,
+        &[(1, &normal_raw), (2, &normal_raw)],
+        "OrcaSlicer-2.4.2",
+    );
+    make_sliced_3mf(&vase_3mf_path, &[(1, &vase_raw)], "OrcaSlicer-2.4.2");
+
+    let normal_3mf = fs::read(&normal_3mf_path).unwrap();
+    let vase_3mf = fs::read(&vase_3mf_path).unwrap();
+    assert_eq!(
+        list_plates_from_bytes("in_n.gcode.3mf", &normal_3mf).unwrap(),
+        vec![1, 2]
+    );
+    assert!(
+        extract_plate_gcode_from_bytes("in_n.gcode.3mf", &normal_3mf, None)
+            .unwrap_err()
+            .to_string()
+            .contains("multiple plates")
+    );
+
+    let normal = parse_bytes("in_n.gcode.3mf", &normal_3mf, Some(2)).unwrap();
+    let vase = parse_bytes("in_v.gcode.3mf", &vase_3mf, None).unwrap();
+    check_compatible(&normal, &vase, Some(&[30.2])).unwrap();
+    let res = weld(&normal, &vase, &[30.2], "vase", None, None, true, 0.0, 0.0).unwrap();
+    let mut text = res.lines.join(res.newline);
+    text.push_str(res.newline);
+
+    let repacked = repack_gcode_3mf_bytes(
+        "in_n.gcode.3mf",
+        &normal_3mf,
+        &text,
+        2,
+        res.filament_mm,
+        res.filament_g,
+    )
+    .unwrap();
+    let extracted = extract_plate_gcode_from_bytes("out.gcode.3mf", &repacked, Some(2)).unwrap();
+    assert_eq!(extracted, text);
+
+    let mut archive = ZipArchive::new(std::io::Cursor::new(&repacked)).unwrap();
+    let mut md5_hex = String::new();
+    archive
+        .by_name("Metadata/plate_2.gcode.md5")
+        .unwrap()
+        .read_to_string(&mut md5_hex)
+        .unwrap();
+    assert_eq!(md5_hex, format!("{:X}", Md5::digest(text.as_bytes())));
+
+    let welded = parse_text("out.gcode", &text).unwrap();
+    assert!(check_parsed(&welded).ok());
+    let pv = preview::build(&welded);
+    let pv_data = preview::to_data(&pv);
+    assert_eq!(pv_data.layers.len(), welded.layers.len());
+    assert_eq!(pv_data.roles.len(), welded.layers.len());
+
+    let bg_normal = fs::read(fixture("binary_6mm.bgcode")).unwrap();
+    let bg_vase = fs::read(fixture("binary_vase_6mm.bgcode")).unwrap();
+    let gn = parse_bytes("binary_6mm.bgcode", &bg_normal, None).unwrap();
+    let gv = parse_bytes("binary_vase_6mm.bgcode", &bg_vase, None).unwrap();
+    check_compatible(&gn, &gv, Some(&[3.0])).unwrap();
 }
