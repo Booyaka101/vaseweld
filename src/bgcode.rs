@@ -12,7 +12,31 @@ use flate2::Compression;
 use regex::Regex;
 
 use crate::error::{Error, Result};
+use crate::parser::strip_comment;
+use crate::threemf::MAX_GCODE_BYTES;
 use crate::VERSION;
+
+pub const MAX_BLOCK_BYTES: u64 = 64 * 1024 * 1024;
+const PREALLOC_CAP: usize = 1 << 20;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThumbnailBlock {
+    pub compression: u16,
+    pub uncompressed_size: u32,
+    pub params: [u8; 6],
+    pub data: Vec<u8>,
+}
+
+pub fn pick_thumbnails<'a>(
+    first: &'a [ThumbnailBlock],
+    second: &'a [ThumbnailBlock],
+) -> &'a [ThumbnailBlock] {
+    if !first.is_empty() {
+        first
+    } else {
+        second
+    }
+}
 
 pub const MAGIC: &[u8; 4] = b"GCDE";
 
@@ -117,13 +141,24 @@ pub fn is_bgcode(raw: &[u8]) -> bool {
     raw.len() >= 4 && &raw[..4] == MAGIC
 }
 
+fn capped_capacity(declared: usize, compressed_len: usize) -> usize {
+    declared
+        .min(compressed_len.saturating_mul(4))
+        .min(PREALLOC_CAP)
+}
+
 pub fn heatshrink(
     data: &[u8],
     window_bits: u32,
     lookahead_bits: u32,
     size: usize,
 ) -> Result<Vec<u8>> {
-    let mut out = Vec::with_capacity(size);
+    if (size as u64) > MAX_BLOCK_BYTES {
+        return Err(Error::Bgcode(format!(
+            "block uncompressed size {size} exceeds limit ({MAX_BLOCK_BYTES} bytes)"
+        )));
+    }
+    let mut out = Vec::with_capacity(capped_capacity(size, data.len()));
     let mut acc: u64 = 0;
     let mut held: u32 = 0;
     let mut pos: usize = 0;
@@ -310,7 +345,7 @@ fn respace_g_lines(chars: &str) -> String {
         if b == b'G' && starts_line {
             spacing = true;
             opened = true;
-        } else if b == b'\n' {
+        } else if b == b'\n' || b == b';' {
             spacing = false;
         }
         if !opened && spacing && is_param(b) && (out.is_empty() || *out.last().unwrap() != b' ') {
@@ -323,17 +358,21 @@ fn respace_g_lines(chars: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+fn read_bytes<'a>(raw: &'a [u8], at: usize, len: usize, what: &str) -> Result<&'a [u8]> {
+    let end = at
+        .checked_add(len)
+        .ok_or_else(|| Error::Bgcode(format!("truncated {what}")))?;
+    raw.get(at..end)
+        .ok_or_else(|| Error::Bgcode(format!("truncated {what}")))
+}
+
 fn read_u16_le(raw: &[u8], at: usize) -> Result<u16> {
-    let slice = raw
-        .get(at..at + 2)
-        .ok_or_else(|| Error::Bgcode("truncated block header".into()))?;
+    let slice = read_bytes(raw, at, 2, "block header")?;
     Ok(u16::from_le_bytes([slice[0], slice[1]]))
 }
 
 fn read_u32_le(raw: &[u8], at: usize) -> Result<u32> {
-    let slice = raw
-        .get(at..at + 4)
-        .ok_or_else(|| Error::Bgcode("truncated block header".into()))?;
+    let slice = read_bytes(raw, at, 4, "block header")?;
     Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
 }
 
@@ -343,7 +382,15 @@ struct Block {
     payload: Vec<u8>,
 }
 
-fn parse_blocks(raw: &[u8]) -> Result<Vec<Block>> {
+fn parse_blocks(raw: &[u8]) -> Result<(Vec<Block>, Vec<ThumbnailBlock>)> {
+    parse_blocks_with_limits(raw, MAX_BLOCK_BYTES, MAX_GCODE_BYTES)
+}
+
+fn parse_blocks_with_limits(
+    raw: &[u8],
+    max_block_bytes: u64,
+    max_total_bytes: u64,
+) -> Result<(Vec<Block>, Vec<ThumbnailBlock>)> {
     if raw.len() < 10 {
         return Err(Error::Bgcode("file is too short to hold a header".into()));
     }
@@ -362,36 +409,38 @@ fn parse_blocks(raw: &[u8]) -> Result<Vec<Block>> {
     }
 
     let mut blocks = Vec::new();
+    let mut thumbnails = Vec::new();
+    let mut total_decompressed = 0u64;
     let mut at = 10usize;
     while at < raw.len() {
         let block_start = at;
         let btype = read_u16_le(raw, at)?;
         let compression = read_u16_le(raw, at + 2)?;
         at += 4;
-        let size = read_u32_le(raw, at)? as usize;
+        let size_u32 = read_u32_le(raw, at)?;
         at += 4;
         let stored = if compression != 0 {
             let s = read_u32_le(raw, at)? as usize;
             at += 4;
             s
         } else {
-            size
+            size_u32 as usize
         };
-        let parameter = if btype == THUMBNAIL {
-            at += 6;
-            0
-        } else {
-            let p = read_u16_le(raw, at)?;
-            at += 2;
-            p
-        };
-
-        if at > raw.len() {
-            return Err(Error::Bgcode("truncated block parameters".into()));
-        }
         if btype > THUMBNAIL {
             return Err(Error::Bgcode(format!("unknown block type {btype}")));
         }
+        let (parameter, thumb_params) = if btype == THUMBNAIL {
+            let pslice = read_bytes(raw, at, 6, "block parameters")?;
+            let mut p = [0u8; 6];
+            p.copy_from_slice(pslice);
+            at += 6;
+            (0, Some(p))
+        } else {
+            let p = read_u16_le(raw, at)?;
+            at += 2;
+            (p, None)
+        };
+
         let end = at
             .checked_add(stored)
             .ok_or_else(|| Error::Bgcode("truncated block data".into()))?;
@@ -414,17 +463,45 @@ fn parse_blocks(raw: &[u8]) -> Result<Vec<Block>> {
             at += 4;
         }
 
-        if btype == THUMBNAIL {
+        if let Some(params) = thumb_params {
+            thumbnails.push(ThumbnailBlock {
+                compression,
+                uncompressed_size: size_u32,
+                params,
+                data: slice.to_vec(),
+            });
             continue;
         }
+
+        let size_u64 = u64::from(size_u32);
+        if size_u64 > max_block_bytes {
+            return Err(Error::Bgcode(format!(
+                "block uncompressed size {size_u32} exceeds limit ({max_block_bytes} bytes)"
+            )));
+        }
+        total_decompressed = total_decompressed
+            .checked_add(size_u64)
+            .filter(|&t| t <= max_total_bytes)
+            .ok_or_else(|| {
+                Error::Bgcode(format!(
+                    "total decompressed bgcode size exceeds limit ({max_total_bytes} bytes)"
+                ))
+            })?;
+        let size = size_u32 as usize;
+
         let payload = match compression {
             COMPRESSION_NONE => slice.to_vec(),
             COMPRESSION_DEFLATE => {
-                let mut dec = ZlibDecoder::new(slice);
-                let mut buf = Vec::with_capacity(size);
+                let mut dec = ZlibDecoder::new(slice).take(size_u64 + 1);
+                let mut buf = Vec::with_capacity(capped_capacity(size, slice.len()));
                 dec.read_to_end(&mut buf).map_err(|e| {
                     Error::Bgcode(format!("deflate block would not decompress ({e})"))
                 })?;
+                if buf.len() > size {
+                    return Err(Error::Bgcode(format!(
+                        "deflate block exceeded declared size {size}"
+                    )));
+                }
                 buf
             }
             HEATSHRINK_11_4 => heatshrink(slice, 11, 4, size)?,
@@ -460,7 +537,7 @@ fn parse_blocks(raw: &[u8]) -> Result<Vec<Block>> {
             payload,
         });
     }
-    Ok(blocks)
+    Ok((blocks, thumbnails))
 }
 
 fn parse_entries(text: &str) -> (Vec<(String, String)>, HashMap<String, String>) {
@@ -487,13 +564,14 @@ fn parse_entries(text: &str) -> (Vec<(String, String)>, HashMap<String, String>)
     (ordered, map)
 }
 
-pub fn decode(raw: &[u8]) -> Result<String> {
+pub fn decode_with_thumbnails(raw: &[u8]) -> Result<(String, Vec<ThumbnailBlock>)> {
     let mut gcode = Vec::new();
     let mut producer = String::new();
     let mut totals = Vec::new();
     let mut config = Vec::new();
 
-    for block in parse_blocks(raw)? {
+    let (blocks, thumbnails) = parse_blocks(raw)?;
+    for block in blocks {
         if block.btype == GCODE {
             if matches!(
                 block.encoding,
@@ -558,7 +636,11 @@ pub fn decode(raw: &[u8]) -> Result<String> {
     }
     let mut result = lines.join("\n");
     result.push('\n');
-    Ok(result)
+    Ok((result, thumbnails))
+}
+
+pub fn decode(raw: &[u8]) -> Result<String> {
+    decode_with_thumbnails(raw).map(|(text, _)| text)
 }
 
 /// Split lines matching Python's `str.splitlines()`: handles `\r\n`, `\n`, `\r` and drops trailing empty line.
@@ -667,7 +749,7 @@ pub fn meatpack_encode(text: &str, no_spaces: bool) -> Vec<u8> {
     out
 }
 
-fn strip_g_spaces(line: &str) -> String {
+fn strip_g_spaces(line: &str, preserve_comments: bool) -> String {
     let (body, ending) = match line.strip_suffix('\n') {
         Some(b) => (b, "\n"),
         None => (line, ""),
@@ -675,7 +757,8 @@ fn strip_g_spaces(line: &str) -> String {
     if !body.starts_with('G') {
         return line.to_string();
     }
-    let code = body.split(';').next().unwrap_or(body).trim_end();
+    let (raw_code, comment) = strip_comment(body);
+    let code = raw_code.trim_end();
     let compact = G_PARAM_SPACE.replace_all(code, |caps: &regex::Captures<'_>| {
         let m = caps.get(0).unwrap().as_str();
         m.as_bytes()[m.len() - 1..]
@@ -683,7 +766,12 @@ fn strip_g_spaces(line: &str) -> String {
             .map(|&b| b as char)
             .collect::<String>()
     });
-    format!("{compact}{ending}")
+    if preserve_comments && !comment.is_empty() {
+        let sep = &raw_code[code.len()..];
+        format!("{compact}{sep}{comment}{ending}")
+    } else {
+        format!("{compact}{ending}")
+    }
 }
 
 fn find_config_block(lines: &[&str]) -> Option<(usize, usize, &'static str)> {
@@ -756,6 +844,32 @@ fn split_bgcode_sections(
     (body, print_meta, slicer_meta, begin_marker)
 }
 
+fn frame_block(
+    btype: u16,
+    compression: u16,
+    uncompressed_size: u32,
+    params: &[u8],
+    stored: &[u8],
+    checksum: bool,
+) -> Vec<u8> {
+    let extra = if compression != 0 { 4 } else { 0 };
+    let crc_len = if checksum { 4 } else { 0 };
+    let mut block = Vec::with_capacity(8 + extra + params.len() + stored.len() + crc_len);
+    block.extend_from_slice(&btype.to_le_bytes());
+    block.extend_from_slice(&compression.to_le_bytes());
+    block.extend_from_slice(&uncompressed_size.to_le_bytes());
+    if compression != 0 {
+        block.extend_from_slice(&(stored.len() as u32).to_le_bytes());
+    }
+    block.extend_from_slice(params);
+    block.extend_from_slice(stored);
+    if checksum {
+        let crc = crc32fast::hash(&block);
+        block.extend_from_slice(&crc.to_le_bytes());
+    }
+    block
+}
+
 fn pack_block(
     btype: u16,
     payload: &[u8],
@@ -778,21 +892,14 @@ fn pack_block(
             )));
         }
     };
-
-    let mut block = Vec::with_capacity(14 + stored.len() + if checksum { 4 } else { 0 });
-    block.extend_from_slice(&btype.to_le_bytes());
-    block.extend_from_slice(&compression.to_le_bytes());
-    block.extend_from_slice(&(payload.len() as u32).to_le_bytes());
-    if compression != 0 {
-        block.extend_from_slice(&(stored.len() as u32).to_le_bytes());
-    }
-    block.extend_from_slice(&encoding.to_le_bytes());
-    block.extend_from_slice(&stored);
-    if checksum {
-        let crc = crc32fast::hash(&block);
-        block.extend_from_slice(&crc.to_le_bytes());
-    }
-    Ok(block)
+    Ok(frame_block(
+        btype,
+        compression,
+        payload.len() as u32,
+        &encoding.to_le_bytes(),
+        &stored,
+        checksum,
+    ))
 }
 
 fn chunk_gcode_lines(lines: &[String], block_size: usize) -> Vec<String> {
@@ -811,13 +918,18 @@ fn chunk_gcode_lines(lines: &[String], block_size: usize) -> Vec<String> {
 }
 
 pub fn encode(text: &str) -> Result<Vec<u8>> {
-    encode_with_options(
+    encode_with_thumbnails(text, &[])
+}
+
+pub fn encode_with_thumbnails(text: &str, thumbnails: &[ThumbnailBlock]) -> Result<Vec<u8>> {
+    encode_with_options_and_thumbnails(
         text,
         COMPRESSION_DEFLATE,
         ENCODING_MEATPACK_COMMENTS,
         true,
         None,
         65536,
+        thumbnails,
     )
 }
 
@@ -828,6 +940,26 @@ pub fn encode_with_options(
     checksum: bool,
     producer: Option<&str>,
     block_size: usize,
+) -> Result<Vec<u8>> {
+    encode_with_options_and_thumbnails(
+        text,
+        compression,
+        encoding,
+        checksum,
+        producer,
+        block_size,
+        &[],
+    )
+}
+
+pub fn encode_with_options_and_thumbnails(
+    text: &str,
+    compression: u16,
+    encoding: u16,
+    checksum: bool,
+    producer: Option<&str>,
+    block_size: usize,
+    thumbnails: &[ThumbnailBlock],
 ) -> Result<Vec<u8>> {
     if compression != COMPRESSION_NONE && compression != COMPRESSION_DEFLATE {
         return Err(Error::Bgcode(format!(
@@ -870,6 +1002,17 @@ pub fn encode_with_options(
         checksum,
     )?);
 
+    for thumb in thumbnails {
+        out.extend_from_slice(&frame_block(
+            THUMBNAIL,
+            thumb.compression,
+            thumb.uncompressed_size,
+            &thumb.params,
+            &thumb.data,
+            checksum,
+        ));
+    }
+
     if !print_meta.is_empty() {
         let mut payload = print_meta.join("\n");
         payload.push('\n');
@@ -903,7 +1046,7 @@ pub fn encode_with_options(
                 }
             }
             ENCODING_MEATPACK_COMMENTS => {
-                prepared.push(strip_g_spaces(&format!("{raw_line}\n")));
+                prepared.push(strip_g_spaces(&format!("{raw_line}\n"), true));
             }
             _ => {
                 prepared.push(format!("{raw_line}\n"));
@@ -929,4 +1072,30 @@ pub fn encode_with_options(
         )?);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_blocks_enforces_cumulative_decompressed_limit() {
+        let mut raw = Vec::new();
+        raw.extend_from_slice(MAGIC);
+        raw.extend_from_slice(&1u32.to_le_bytes());
+        raw.extend_from_slice(&0u16.to_le_bytes());
+        for _ in 0..3 {
+            let chunk = vec![b'G'; 50];
+            raw.extend_from_slice(
+                &pack_block(GCODE, &chunk, COMPRESSION_DEFLATE, 0, false).unwrap(),
+            );
+        }
+        let err = match parse_blocks_with_limits(&raw, 64, 120) {
+            Ok(_) => panic!("expected cumulative limit error"),
+            Err(e) => e,
+        };
+        assert!(err
+            .to_string()
+            .contains("total decompressed bgcode size exceeds limit"));
+    }
 }

@@ -519,10 +519,23 @@ struct Captured {
 
 enum CaptureErr {
     Timeout,
+    InvalidTimeout(f64),
     Io(std::io::Error),
 }
 
 fn capture(argv: &[String], timeout_s: Option<f64>) -> std::result::Result<Captured, CaptureErr> {
+    let deadline = match timeout_s {
+        Some(s) => {
+            let dur = Duration::try_from_secs_f64(s).map_err(|_| CaptureErr::InvalidTimeout(s))?;
+            Some(
+                Instant::now()
+                    .checked_add(dur)
+                    .ok_or(CaptureErr::InvalidTimeout(s))?,
+            )
+        }
+        None => None,
+    };
+
     let mut child = Command::new(&argv[0])
         .args(&argv[1..])
         .stdin(Stdio::null())
@@ -548,7 +561,6 @@ fn capture(argv: &[String], timeout_s: Option<f64>) -> std::result::Result<Captu
         buf
     });
 
-    let deadline = timeout_s.map(|s| Instant::now() + Duration::from_secs_f64(s));
     let status = loop {
         match child.try_wait().map_err(CaptureErr::Io)? {
             Some(st) => break st,
@@ -603,6 +615,7 @@ pub fn probe_slicer(
                 path.display()
             ))
         }
+        CaptureErr::InvalidTimeout(s) => Error::Slicer(format!("invalid slicer timeout {s}s")),
         CaptureErr::Io(err) => Error::Slicer(format!("{}: cannot run it ({err})", path.display())),
     })?;
 
@@ -1183,6 +1196,7 @@ fn execute_slice(
             "{name} did not finish within {}s. Raise --slicer-timeout, or slice by hand and use `vaseweld weld`.",
             timeout_s.unwrap_or(0.0)
         )),
+        CaptureErr::InvalidTimeout(s) => Error::Slicer(format!("invalid slicer timeout {s}s")),
         CaptureErr::Io(err) => {
             Error::Slicer(format!("{}: cannot run it ({err})", found.path.display()))
         }
@@ -1264,4 +1278,21 @@ pub fn run_orca_slice(
         filament_files,
     );
     execute_slice(found, source, destination, &argv, timeout_s, echo)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capture_rejects_huge_and_invalid_timeouts_without_panicking() {
+        let argv = vec!["nonexistent-binary-for-timeout-check".to_string()];
+        for bad in [1e100, f64::MAX, f64::INFINITY, f64::NAN, -1.0] {
+            let err = capture(&argv, Some(bad));
+            assert!(
+                matches!(err, Err(CaptureErr::InvalidTimeout(_))),
+                "expected InvalidTimeout for {bad}"
+            );
+        }
+    }
 }

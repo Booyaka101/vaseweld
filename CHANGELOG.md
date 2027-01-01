@@ -1,5 +1,35 @@
 # Changelog
 
+## 2.2.0
+
+- **`.bgcode` inline comment fidelity.** Fixed `strip_g_spaces()` so inline `;...` comments on G
+  lines survive `ENCODING_MEATPACK_COMMENTS` round-trips (while `ENCODING_MEATPACK` continues to
+  strip them), and stopped `respace_g_lines()` from inserting parameter spaces after `;`.
+- **`.bgcode` touchscreen thumbnail preservation.** Captured Type 5 `THUMBNAIL` blocks (PNG, JPG,
+  and QOI with their 6-byte params, compression metadata, and CRC32-verified payload) during
+  decoding on `GcodeFile::bgcode_thumbnails` and emitted them verbatim in welded `.bgcode` outputs
+  for both the native CLI and browser WASM core.
+- **Bounded `.bgcode` decompression.** Enforced a 64 MiB per-block cap and 256 MiB cumulative
+  decompressed budget across `parse_blocks()` and `heatshrink()`, capped `Vec::with_capacity()`
+  preallocations instead of trusting header `u32` sizes, wrapped `ZlibDecoder` with
+  `.take(size + 1)` to reject zip bombs, and switched header/parameter reads to a shared
+  checked-offset helper (`read_bytes()`).
+- **Eliminated runtime panics.** Capped `--slicer-timeout` at 86400 seconds in CLI parsing and
+  replaced unchecked `Instant` addition in `slicer::capture()` with `Duration::try_from_secs_f64()`
+  and `checked_add()` before spawning the child process. Validated
+  `1 <= first <= last <= layers.len()` with checked arithmetic in `preview::read_banner()` and
+  guarded `start < end` before slicing `roles[start..end]` in `preview::to_data()`.
+- **CLI plate parity and slicer output fidelity.** Added `--normal-plate N` and `--vase-plate N`
+  to `vaseweld weld` (falling back to `--plate` and repacking the matching template's plate),
+  updated `Material::get()` to recalculate PrusaSlicer per-extruder `filament used [g]`, included
+  BambuStudio `; model printing time:` in `finalise()`'s removed-estimate notice when `M73` is
+  absent, and tightened `find_footer_start()` to track extrusion mode and delta so bare negative
+  retracts in end G-code without `;TYPE:Custom` stay in the footer.
+- **Docs and tests.** Updated adaptive-layer hints in `layers` and Z-divergence errors, replaced
+  the stale `tests/test_weld.py` reference in `README.md`, documented `--normal-plate`,
+  `--vase-plate`, and `.bgcode` thumbnail/comment handling, and added unit, CLI, and WASM E2E
+  regression coverage.
+
 ## 2.1.0
 
 - **Zero-install Rust to WebAssembly browser weld tool.** Compiles the pure-Rust core

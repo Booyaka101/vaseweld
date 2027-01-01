@@ -8,7 +8,7 @@ use std::slice;
 
 use serde::{Deserialize, Serialize};
 
-use crate::bgcode::{encode as encode_bgcode, is_bgcode};
+use crate::bgcode::{encode_with_thumbnails as encode_bgcode, is_bgcode, pick_thumbnails};
 use crate::compat::check_compatible;
 use crate::parser::{parse_bytes, parse_text, GcodeFile};
 use crate::preview::{build as build_preview, to_data as preview_to_data};
@@ -492,14 +492,22 @@ pub unsafe extern "C" fn vw_weld(
         .to_ascii_lowercase();
 
     let (download, filename, mime) = match requested_fmt.as_str() {
-        "bgcode" => match encode_bgcode(&text) {
-            Ok(bytes) => (
-                bytes,
-                format!("{stem}-vaseweld.bgcode"),
-                "application/octet-stream",
-            ),
-            Err(e) => return set_error(e.to_string(), false),
-        },
+        "bgcode" => {
+            let (first, second) = if req.vase_first {
+                (&vase, &normal)
+            } else {
+                (&normal, &vase)
+            };
+            let thumbnails = pick_thumbnails(&first.bgcode_thumbnails, &second.bgcode_thumbnails);
+            match encode_bgcode(&text, thumbnails) {
+                Ok(bytes) => (
+                    bytes,
+                    format!("{stem}-vaseweld.bgcode"),
+                    "application/octet-stream",
+                ),
+                Err(e) => return set_error(e.to_string(), false),
+            }
+        }
         "3mf" => {
             let template = if is_zip_magic(normal_raw) {
                 Some((req.normal_name.as_str(), normal_raw, req.normal_plate))

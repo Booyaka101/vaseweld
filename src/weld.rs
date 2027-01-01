@@ -685,7 +685,7 @@ impl Material {
         match key {
             "filament used [mm]" => Some(self.mm),
             "filament used [cm3]" => Some(self.cm3),
-            "total filament used [g]" => Some(self.g),
+            "filament used [g]" | "total filament used [g]" => Some(self.g),
             "total filament cost" => Some(self.cost),
             _ => None,
         }
@@ -1236,12 +1236,19 @@ fn finalise(
         (first_float(&last.config, &["filament_density"], 0.0) > 0.0).then_some(material.g);
     let first_layer_seconds =
         time_comment_seconds(&first.lines, "estimated first layer printing time");
+    let had_bambu_time = spliced
+        .body
+        .iter()
+        .chain(&spliced.footer)
+        .any(|l| BAMBU_TIME.is_match(l));
     rewrite_stats(&mut spliced.body, seconds, first_layer_seconds, &material);
     rewrite_stats(&mut spliced.footer, seconds, first_layer_seconds, &material);
 
     match seconds {
         None => {
-            if time_comment_seconds(&last.lines, "estimated printing time").is_some() {
+            if time_comment_seconds(&last.lines, "estimated printing time").is_some()
+                || had_bambu_time
+            {
                 removed.push("the printing time estimate".to_string());
             }
             (

@@ -12,10 +12,10 @@
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-1-light.svg">
     <img alt="Open Live Demo" src=".github/assets/btn-1-light.svg" height="34">
   </picture></a>&nbsp;&nbsp;
-  <a href="https://github.com/Booyaka101/vaseweld/releases/tag/v2.1.0"><picture>
+  <a href="https://github.com/Booyaka101/vaseweld/releases/tag/v2.2.0"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/btn-2-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/btn-2-light.svg">
-    <img alt="Release v2.1.0" src=".github/assets/btn-2-light.svg" height="34">
+    <img alt="Release v2.2.0" src=".github/assets/btn-2-light.svg" height="34">
   </picture></a>&nbsp;&nbsp;
   <a href="https://github.com/Booyaka101/vaseweld/releases/latest"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/btn-3-dark.svg">
@@ -280,8 +280,9 @@ the same job correctly:
   Prusa Binary G-code v1 framing (`GCDE` header, File/Print/Slicer metadata blocks, deflate
   compression, MeatPack G-code compression, and per-block CRC32 checksums). Decoding restores the
   config block and filament/time totals into the text stream so downstream checks work unchanged;
-  encoding repacks them back into spec-compliant blocks for `-o out.bgcode` or in-place slicer
-  hooks.
+  encoding preserves inline G-code comments under MeatPack-with-comments, carries source Type 5
+  thumbnail blocks through to welded `.bgcode` outputs, enforces bounded decompression limits, and
+  repacks into spec-compliant blocks for `-o out.bgcode` or in-place slicer hooks.
 - Passes `G2`/`G3` arc moves through with their geometry untouched. Their E values are still
   converted, because leaving them absolute in a relative file would break the print.
 - Reads and writes sliced OrcaSlicer / BambuStudio `.gcode.3mf` packages directly in `weld`, `auto`,
@@ -357,9 +358,9 @@ Bead widths at the weld layer, against a 0.450 mm nominal:
 | the wall | 0.450 mm, no ramp | 0.425 mm, the ramp starting at 80% |
 | across the part | 0.059 mm thread | nothing |
 
-`tests/test_weld.py` carries this as a regression guard: no printing move at the weld layer may lay
-a bead outside half to twice the layer's own nominal width, checked for all three slicers, with a
-companion test that the same measurement does catch a hand splice.
+`sim/analyse.py` measures the first printing move after the cut against each file's median flow, and
+`tests/cli_integration.rs` carries the Rust regression suite across native CLI, `.bgcode`,
+`.gcode.3mf`, and in-memory WASM-shared pipelines.
 
 ```sh
 docker build -t klipper-batch sim/ && python sim/build_cases.py
@@ -501,8 +502,10 @@ Note: in `weld` and `auto`, the printing-time note goes to stderr; everything el
 ```text
 --normal PATH          the non-vase slice (.gcode, .bgcode, or .gcode.3mf)
 --vase PATH            the spiral vase slice (.gcode, .bgcode, or .gcode.3mf)
+--normal-plate N       1-based plate number for --normal (overrides --plate)
+--vase-plate N         1-based plate number for --vase (overrides --plate)
 --at Z                 cut height in mm, snapped down to a real layer; repeat to alternate again
--o, --output PATH      file to write (.gcode or .gcode.3mf when an input is a .gcode.3mf)
+-o, --output PATH      file to write (.gcode, .bgcode, or .gcode.3mf when an input is a .gcode.3mf)
 --plate N              1-based plate number to read and repack in a multi-plate .gcode.3mf
 --vase-first           start with the vase part below the first cut
 --start-flow RATIO     override spiral_starting_flow_ratio (0 to 1)
@@ -554,8 +557,8 @@ where the file is going.
 
 Two things to watch. Use absolute paths and quote them, because the field is not a shell. Binary
 G-code (`.bgcode`) works directly as both input and output: if **Supports binary G-code** is turned
-on, vaseweld reads the `.bgcode` stream and rewrites a valid deflate + MeatPack + CRC32 `.bgcode`
-file in place.
+on, vaseweld reads the `.bgcode` stream, preserves Type 5 touchscreen thumbnails and inline
+G-code comments, and rewrites a valid deflate + MeatPack + CRC32 `.bgcode` file in place.
 
 **PrusaSlicer `auto` pass notes:**
 
