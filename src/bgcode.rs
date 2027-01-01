@@ -358,23 +358,21 @@ fn respace_g_lines(chars: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn read_u16_le(raw: &[u8], at: usize) -> Result<u16> {
+fn read_bytes<'a>(raw: &'a [u8], at: usize, len: usize, what: &str) -> Result<&'a [u8]> {
     let end = at
-        .checked_add(2)
-        .ok_or_else(|| Error::Bgcode("truncated block header".into()))?;
-    let slice = raw
-        .get(at..end)
-        .ok_or_else(|| Error::Bgcode("truncated block header".into()))?;
+        .checked_add(len)
+        .ok_or_else(|| Error::Bgcode(format!("truncated {what}")))?;
+    raw.get(at..end)
+        .ok_or_else(|| Error::Bgcode(format!("truncated {what}")))
+}
+
+fn read_u16_le(raw: &[u8], at: usize) -> Result<u16> {
+    let slice = read_bytes(raw, at, 2, "block header")?;
     Ok(u16::from_le_bytes([slice[0], slice[1]]))
 }
 
 fn read_u32_le(raw: &[u8], at: usize) -> Result<u32> {
-    let end = at
-        .checked_add(4)
-        .ok_or_else(|| Error::Bgcode("truncated block header".into()))?;
-    let slice = raw
-        .get(at..end)
-        .ok_or_else(|| Error::Bgcode("truncated block header".into()))?;
+    let slice = read_bytes(raw, at, 4, "block header")?;
     Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
 }
 
@@ -432,15 +430,10 @@ fn parse_blocks_with_limits(
             return Err(Error::Bgcode(format!("unknown block type {btype}")));
         }
         let (parameter, thumb_params) = if btype == THUMBNAIL {
-            let param_end = at
-                .checked_add(6)
-                .ok_or_else(|| Error::Bgcode("truncated block parameters".into()))?;
-            let pslice = raw
-                .get(at..param_end)
-                .ok_or_else(|| Error::Bgcode("truncated block parameters".into()))?;
+            let pslice = read_bytes(raw, at, 6, "block parameters")?;
             let mut p = [0u8; 6];
             p.copy_from_slice(pslice);
-            at = param_end;
+            at += 6;
             (0, Some(p))
         } else {
             let p = read_u16_le(raw, at)?;
