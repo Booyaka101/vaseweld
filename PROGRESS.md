@@ -1,12 +1,29 @@
 # PROGRESS
 
-vaseweld 2.0.0:
+vaseweld 2.2.0:
 Download the native binary from
-[the release](https://github.com/Booyaka101/vaseweld/releases/tag/v2.0.0) (Windows, Linux, macOS),
+[the release](https://github.com/Booyaka101/vaseweld/releases/tag/v2.2.0) (Windows, Linux, macOS),
 or `cargo install --git https://github.com/Booyaka101/vaseweld`. Legacy Python `1.9.1` stays
 frozen on PyPI (`pip install vaseweld==1.9.1`). Demo at https://booyaka101.github.io/vaseweld/.
 Announced on
 [PrusaSlicer #3204](https://github.com/prusa3d/PrusaSlicer/issues/3204#issuecomment-5551899954).
+
+## 2.2.0
+
+- Preserved inline G-code comments on G lines under `ENCODING_MEATPACK_COMMENTS` and stopped
+  `respace_g_lines()` from inserting spaces after `;`.
+- Preserved Type 5 `THUMBNAIL` blocks (PNG/JPG/QOI) from source `.bgcode` files into welded
+  `.bgcode` outputs across CLI and WASM via a shared `frame_block()` helper.
+- Added bounded `.bgcode` decompression (`64 MiB` per block, `256 MiB` total, capped prealloc,
+  `ZlibDecoder::take(size + 1)`, and `read_bytes()` checked header reads).
+- Eliminated panics on oversized finite `--slicer-timeout` values and out-of-range/reversed
+  provenance banners in `preview::read_banner()` and `preview::to_data()`.
+- Added `--normal-plate` and `--vase-plate` to CLI `weld`, updated PrusaSlicer per-extruder
+  `filament used [g]`, reported stripped BambuStudio `; model printing time:` headers when `M73`
+  is absent, and kept bare `M83`/`M82` shutdown retracts in the footer when `;TYPE:Custom` is
+  missing.
+- Updated stale `README.md` (`tests/test_weld.py` reference, plate flags, `.bgcode` notes) and
+  CLI adaptive-layer hints.
 
 ## 2.0.0
 
