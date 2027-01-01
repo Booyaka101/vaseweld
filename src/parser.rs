@@ -12,7 +12,10 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::bgcode::{decode as bgcode_decode, is_bgcode, split_lines_py};
+use crate::bgcode::{
+    decode_with_thumbnails as bgcode_decode_with_thumbnails, is_bgcode, split_lines_py,
+    ThumbnailBlock,
+};
 use crate::error::{Error, Result};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::threemf::extract_plate_gcode;
@@ -121,6 +124,7 @@ pub struct GcodeFile {
     pub layer_marker: &'static str,
     pub relative_e: bool,
     pub object_instances: Option<usize>,
+    pub bgcode_thumbnails: Vec<ThumbnailBlock>,
 }
 
 impl GcodeFile {
@@ -466,18 +470,23 @@ fn text_to_lines(text: &str) -> (Vec<String>, &'static str) {
     (lines, newline)
 }
 
-fn decode_non_zip_bytes(label: &str, ext: &str, raw: &[u8]) -> Result<(Vec<String>, &'static str)> {
+fn decode_non_zip_bytes(
+    label: &str,
+    ext: &str,
+    raw: &[u8],
+) -> Result<(Vec<String>, &'static str, Vec<ThumbnailBlock>)> {
     if raw.iter().all(|b| b.is_ascii_whitespace()) {
         return Err(Error::Gcode(format!("{label}: file is empty")));
     }
 
     if is_bgcode(raw) {
-        let decoded = bgcode_decode(raw).map_err(|e| Error::Gcode(format!("{label}: {e}")))?;
+        let (decoded, thumbnails) = bgcode_decode_with_thumbnails(raw)
+            .map_err(|e| Error::Gcode(format!("{label}: {e}")))?;
         let lines = split_lines_py(&decoded)
             .into_iter()
             .map(ToOwned::to_owned)
             .collect();
-        return Ok((lines, "\n"));
+        return Ok((lines, "\n", thumbnails));
     }
     if ext == "bgcode" {
         return Err(Error::Gcode(format!(
@@ -486,11 +495,15 @@ fn decode_non_zip_bytes(label: &str, ext: &str, raw: &[u8]) -> Result<(Vec<Strin
     }
 
     let text = String::from_utf8_lossy(raw);
-    Ok(text_to_lines(&text))
+    let (lines, newline) = text_to_lines(&text);
+    Ok((lines, newline, Vec::new()))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub fn read_text(path: &Path, plate: Option<u32>) -> Result<(Vec<String>, &'static str)> {
+fn read_input(
+    path: &Path,
+    plate: Option<u32>,
+) -> Result<(Vec<String>, &'static str, Vec<ThumbnailBlock>)> {
     if path.is_dir() {
         return Err(Error::Gcode(format!(
             "{}: is a directory, not a G-code file",
@@ -520,12 +533,19 @@ pub fn read_text(path: &Path, plate: Option<u32>) -> Result<(Vec<String>, &'stat
         if text.trim().is_empty() {
             return Err(Error::Gcode(format!("{}: file is empty", path.display())));
         }
-        return Ok(text_to_lines(&text));
+        let (lines, newline) = text_to_lines(&text);
+        return Ok((lines, newline, Vec::new()));
     }
 
     let raw = fs::read(path)
         .map_err(|e| Error::Gcode(format!("{}: cannot read ({e})", path.display())))?;
     decode_non_zip_bytes(&path.display().to_string(), &ext, &raw)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn read_text(path: &Path, plate: Option<u32>) -> Result<(Vec<String>, &'static str)> {
+    let (lines, newline, _) = read_input(path, plate)?;
+    Ok((lines, newline))
 }
 
 pub fn parse_config(lines: &[String]) -> (HashMap<String, String>, Option<(usize, usize)>) {
@@ -603,15 +623,25 @@ fn layer_z(lines: &[String], start: usize, end: usize) -> Option<f64> {
     None
 }
 
-fn find_footer_start(lines: &[String], last_layer_start: usize) -> usize {
+fn find_footer_start(
+    lines: &[String],
+    last_layer_start: usize,
+    config: &HashMap<String, String>,
+) -> usize {
     let mut last_extruding = last_layer_start;
-    for (i, line) in lines.iter().enumerate().skip(last_layer_start) {
-        if let Some(mv) = parse_move(line) {
-            if mv.e.is_some() {
-                last_extruding = i;
+    let mut cursor = Cursor::new(detect_relative_e(lines, last_layer_start, config));
+    walk_each(&lines[last_layer_start..], &mut cursor, |step, _| {
+        if step.kind == StepKind::Move {
+            if let Some(mv) = parse_move(&step.line) {
+                let has_xy_or_arc =
+                    mv.x.is_some() || mv.y.is_some() || matches!(mv.cmd.as_str(), "G2" | "G3");
+                if step.delta.is_some_and(|d| d > 0.0) || (has_xy_or_arc && step.delta.is_some()) {
+                    last_extruding = last_layer_start + step.index;
+                }
             }
         }
-    }
+        true
+    });
     for (i, line) in lines.iter().enumerate().skip(last_extruding + 1) {
         if line.trim().eq_ignore_ascii_case(";type:custom") {
             return i;
@@ -707,7 +737,7 @@ pub fn parse_lines(path: PathBuf, lines: Vec<String>, newline: &'static str) -> 
         )));
     }
 
-    let footer_start = find_footer_start(&lines, *starts.last().unwrap());
+    let footer_start = find_footer_start(&lines, *starts.last().unwrap(), &config);
     let mut layers: Vec<Layer> = Vec::new();
     for (i, &start) in starts.iter().enumerate() {
         let end = starts.get(i + 1).copied().unwrap_or(footer_start);
@@ -750,6 +780,7 @@ pub fn parse_lines(path: PathBuf, lines: Vec<String>, newline: &'static str) -> 
         layer_marker: marker,
         relative_e,
         object_instances,
+        bgcode_thumbnails: Vec::new(),
     })
 }
 
@@ -759,17 +790,20 @@ pub fn parse_bytes(name: &str, raw: &[u8], plate: Option<u32>) -> Result<GcodeFi
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let (lines, newline) = if is_zip_magic(raw) || ext == "3mf" {
+    let (lines, newline, thumbnails) = if is_zip_magic(raw) || ext == "3mf" {
         let text = extract_plate_gcode_from_bytes(name, raw, plate)
             .map_err(|e| Error::Gcode(e.to_string()))?;
         if text.trim().is_empty() {
             return Err(Error::Gcode(format!("{name}: file is empty")));
         }
-        text_to_lines(&text)
+        let (lines, newline) = text_to_lines(&text);
+        (lines, newline, Vec::new())
     } else {
         decode_non_zip_bytes(name, &ext, raw)?
     };
-    parse_lines(PathBuf::from(name), lines, newline)
+    let mut file = parse_lines(PathBuf::from(name), lines, newline)?;
+    file.bgcode_thumbnails = thumbnails;
+    Ok(file)
 }
 
 pub fn parse_text(name: &str, text: &str) -> Result<GcodeFile> {
@@ -782,6 +816,8 @@ pub fn parse_text(name: &str, text: &str) -> Result<GcodeFile> {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn parse_file(path: &Path, plate: Option<u32>) -> Result<GcodeFile> {
-    let (lines, newline) = read_text(path, plate)?;
-    parse_lines(path.to_path_buf(), lines, newline)
+    let (lines, newline, thumbnails) = read_input(path, plate)?;
+    let mut file = parse_lines(path.to_path_buf(), lines, newline)?;
+    file.bgcode_thumbnails = thumbnails;
+    Ok(file)
 }

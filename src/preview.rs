@@ -87,11 +87,21 @@ pub fn read_banner(gcode: &GcodeFile) -> (Vec<Section>, Vec<usize>) {
             }
         }
     }
-    let total: usize = sections
-        .iter()
-        .map(|s| s.last.saturating_sub(s.first) + 1)
-        .sum();
-    if total != gcode.layers.len() {
+    let layer_count = gcode.layers.len();
+    let mut total = 0usize;
+    for s in &sections {
+        if s.first < 1 || s.first > s.last || s.last > layer_count {
+            return (Vec::new(), Vec::new());
+        }
+        let Some(span) = s.last.checked_sub(s.first).and_then(|d| d.checked_add(1)) else {
+            return (Vec::new(), Vec::new());
+        };
+        let Some(next) = total.checked_add(span) else {
+            return (Vec::new(), Vec::new());
+        };
+        total = next;
+    }
+    if total != layer_count {
         return (Vec::new(), Vec::new());
     }
     (sections, cuts)
@@ -238,8 +248,10 @@ pub fn to_data(preview: &Preview) -> PreviewData<'_> {
     for section in &preview.sections {
         let start = section.first.saturating_sub(1);
         let end = section.last.min(roles.len());
-        for slot in &mut roles[start..end] {
-            *slot = section.role.clone();
+        if start < end {
+            for slot in &mut roles[start..end] {
+                *slot = section.role.clone();
+            }
         }
     }
     PreviewData {

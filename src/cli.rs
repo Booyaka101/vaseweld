@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
-use crate::bgcode::encode as encode_bgcode;
+use crate::bgcode::{encode_with_thumbnails as encode_bgcode, pick_thumbnails};
 use crate::compat::check_compatible;
 use crate::error::{Error, Result};
 use crate::files::{atomic_write_bytes, atomic_write_text, same_file};
@@ -135,6 +135,12 @@ enum Commands {
         /// The spiral vase slice (.gcode, .bgcode, .gcode.3mf).
         #[arg(long = "vase")]
         vase: Option<PathBuf>,
+        /// 1-based plate number to read from --normal (overrides --plate).
+        #[arg(long = "normal-plate", value_name = "N", value_parser = parse_positive_int)]
+        normal_plate: Option<u32>,
+        /// 1-based plate number to read from --vase (overrides --plate).
+        #[arg(long = "vase-plate", value_name = "N", value_parser = parse_positive_int)]
+        vase_plate: Option<u32>,
         /// File to write (.gcode, .bgcode, or .gcode.3mf).
         #[arg(short = 'o', long = "output")]
         output: Option<PathBuf>,
@@ -236,8 +242,16 @@ fn parse_finite_scarf(text: &str) -> std::result::Result<f64, String> {
     parse_finite(text, "scarf length must be a finite number of mm", false)
 }
 
+const MAX_SLICER_TIMEOUT_S: f64 = 86_400.0;
+
 fn parse_positive_finite(text: &str) -> std::result::Result<f64, String> {
-    parse_finite(text, "timeout must be a positive number of seconds", true)
+    let val = parse_finite(text, "timeout must be a positive number of seconds", true)?;
+    if val > MAX_SLICER_TIMEOUT_S {
+        return Err(format!(
+            "timeout must be at most {MAX_SLICER_TIMEOUT_S} seconds, got '{text}'"
+        ));
+    }
+    Ok(val)
 }
 
 fn parse_positive_int(text: &str) -> std::result::Result<u32, String> {
@@ -411,7 +425,13 @@ fn weld_files(
                 result.filament_g,
             )?;
         } else if has_ext(output, "bgcode") {
-            let encoded = encode_bgcode(&text)?;
+            let (first, second) = if opts.vase_first {
+                (vase, normal)
+            } else {
+                (normal, vase)
+            };
+            let thumbnails = pick_thumbnails(&first.bgcode_thumbnails, &second.bgcode_thumbnails);
+            let encoded = encode_bgcode(&text, thumbnails)?;
             atomic_write_bytes(output, &encoded)?;
         } else {
             atomic_write_text(output, &text)?;
@@ -446,9 +466,12 @@ fn weld_files(
     Ok(EXIT_OK)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_weld(
     normal_arg: Option<PathBuf>,
     vase_arg: Option<PathBuf>,
+    normal_plate: Option<u32>,
+    vase_plate: Option<u32>,
     output_arg: Option<PathBuf>,
     gcode_arg: Option<PathBuf>,
     opts: &WeldOptions,
@@ -460,11 +483,20 @@ fn run_weld(
     validate_transition_options(opts.pressure_advance, opts.scarf_length)?;
     let (normal_path, vase_path, output) =
         resolve_inputs(normal_arg, vase_arg, output_arg, gcode_arg)?;
-    let normal = parse_file(&normal_path, opts.plate)?;
-    let vase = parse_file(&vase_path, opts.plate)?;
+    let eff_normal_plate = normal_plate.or(opts.plate);
+    let eff_vase_plate = vase_plate.or(opts.plate);
+    let normal = parse_file(&normal_path, eff_normal_plate)?;
+    let vase = parse_file(&vase_path, eff_vase_plate)?;
     let template_3mf = pick_3mf_template(&output, &normal_path, &vase_path)?;
     let repack_plate = match template_3mf.as_deref() {
-        Some(tpl) => Some(selected_plate(tpl, opts.plate)?),
+        Some(tpl) => {
+            let tpl_plate = if tpl == normal_path.as_path() {
+                eff_normal_plate
+            } else {
+                eff_vase_plate
+            };
+            Some(selected_plate(tpl, tpl_plate)?)
+        }
         None => None,
     };
     weld_files(
@@ -534,7 +566,7 @@ fn ladder_report(gcode: &GcodeFile, name: Option<&str>) -> Vec<String> {
         let min_s = *steps.iter().next().unwrap() as f64 / 10000.0;
         let max_s = *steps.iter().next_back().unwrap() as f64 / 10000.0;
         lines.push(format!(
-            "layer height: varies, {min_s:.3} to {max_s:.3} mm. Slice both files at a fixed layer height before welding."
+            "layer height: varies, {min_s:.3} to {max_s:.3} mm. Both slices must match layer Z inside each cut's transition band."
         ));
     }
     lines.push(format!(
@@ -565,7 +597,7 @@ fn ladder_divergence(
                     "The normal pass was sliced with support material and the spiral vase pass cannot be, because {slicer_name} refuses that combination, and supports move the layer Zs. Turn supports off for this plate."
                 )
             } else {
-                "Adaptive or variable layer height does this; slice at a fixed layer height."
+                "Adaptive or variable layer height does this; match layer Z inside each cut's transition band or slice at a fixed layer height."
                     .to_string()
             };
             return Some(format!(
@@ -937,10 +969,22 @@ pub fn run_with_args(args: &[String], out: &mut dyn Write, err: &mut dyn Write) 
         Commands::Weld {
             normal,
             vase,
+            normal_plate,
+            vase_plate,
             output,
             gcode,
             opts,
-        } => run_weld(normal, vase, output, gcode, &opts, out, err),
+        } => run_weld(
+            normal,
+            vase,
+            normal_plate,
+            vase_plate,
+            output,
+            gcode,
+            &opts,
+            out,
+            err,
+        ),
         Commands::Auto {
             project,
             output,
