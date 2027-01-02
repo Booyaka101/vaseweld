@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.3.0
+
+- **Booyaka v3 design system across browser UI, HTML previews, and demo samples.** Migrated
+  `docs/demo/index.html`, `src/preview_template.html`, `src/preview.rs`, and `sim/demo.py` to
+  Pure Paper light (`#f8f8f9` / `#ffffff`) and Crisp Obsidian dark (`#0c0c0d` / `#131315`) with
+  Signal Terracotta (`#d94e2a` / `#f06a43`), Steel normal toolpaths (`#0369a1` / `#60a5fa`),
+  translucent 1px hairline borders, and subtle elevation.
+- **Preview and workbench controls.** Added proportional section strips with clickable seam ticks,
+  dashed horizontal Z-seam markers, layer metric ledgers, an idle weld schematic on the workbench,
+  and keyboard shortcuts (`Space` to play/pause, Left/Right to step 1 layer, Shift+arrow for 10).
+- **Theme persistence, embed sync, and escaping.** Persisted theme preference under
+  `localStorage["booyaka:theme"]`, added same-origin `postMessage` theme sync and `?embed=1`
+  chrome suppression on the workbench and preview template, and escaped all generated sample
+  fields in `sim/demo.py` with `html.escape`.
+
 ## 2.2.0
 
 - **`.bgcode` inline comment fidelity.** Fixed `strip_g_spaces()` so inline `;...` comments on G
