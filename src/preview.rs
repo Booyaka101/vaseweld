@@ -24,8 +24,8 @@ static BANNER_SLAB: LazyLock<Regex> =
 static TEMPLATE_TOKEN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"__(TITLE|LEGEND|DATA|NORMAL|VASE)__").expect("valid"));
 
-pub const NORMAL: &str = "#4682be";
-pub const VASE: &str = "#e1783c";
+pub const NORMAL: &str = "#0369a1";
+pub const VASE: &str = "#d94e2a";
 const WIDTH_STEP: f64 = 0.05;
 const TEMPLATE: &str = include_str!("preview_template.html");
 
@@ -275,9 +275,13 @@ pub fn render(preview: &Preview) -> String {
         .sections
         .iter()
         .map(|s| {
-            let color = if s.role == "vase" { VASE } else { NORMAL };
+            let (role_class, color) = if s.role == "vase" {
+                ("vase", VASE)
+            } else {
+                ("normal", NORMAL)
+            };
             format!(
-                r#"<span class="key"><i style="background:{color}"></i>layers {}-{} from {} ({})</span>"#,
+                r#"<span class="key"><i class="sw-{role_class}" style="background:{color}"></i><span class="mono">L{}-{}</span> {} ({})</span>"#,
                 s.first,
                 s.last,
                 escape_html(&s.source),

@@ -1,37 +1,261 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>vaseweld demo</title>
+<title>vaseweld samples</title>
 <style>
-  :root { color-scheme: light dark; }
-  * { box-sizing: border-box; }
-  body { margin: 0 auto; padding: 32px 20px; max-width: 780px;
-         font: 15px/1.6 system-ui, sans-serif; background: #fafaf9; color: #3c3c41; }
-  h1 { font-size: 21px; margin: 0 0 4px; }
-  .sub { color: #85858c; margin: 0 0 26px; }
-  .card { display: block; text-decoration: none; color: inherit; border: 1px solid #e6e6e3;
-          border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; background: #fff; }
-  .card:hover { border-color: #c9c9c4; }
-  h2 { font-size: 16px; margin: 0 0 4px; }
-  p { margin: 0; }
-  .ok { color: #3f8f4f; font-size: 13px; margin-top: 6px; }
-  .raw { color: #9a9aa0; font-size: 12px; }
-  code { background: #f0f0ec; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  :root {
+    color-scheme: light;
+    --bg: #f8f8f9;
+    --surface: #ffffff;
+    --surface-2: #ffffff;
+    --surface-subtle: #f1f1f3;
+    --surface-hover: #e8e8ec;
+    --border: rgba(15, 15, 20, 0.08);
+    --border-strong: rgba(15, 15, 20, 0.16);
+    --ink: #111113;
+    --ink-2: #52525b;
+    --ink-3: #71717a;
+    --accent: #d94e2a;
+    --accent-hover: #c2411f;
+    --accent-soft: rgba(217, 78, 42, 0.10);
+    --accent-ink: #9f3216;
+    --on-accent: #ffffff;
+    --forest: #15803d;
+    --forest-soft: rgba(21, 128, 61, 0.10);
+    --forest-ink: #14532d;
+    --crimson: #dc2626;
+    --crimson-soft: rgba(220, 38, 38, 0.10);
+    --crimson-ink: #991b1b;
+    --shadow-sm: 0 1px 2px rgba(15, 15, 20, 0.05);
+    --radius-sm: 6px;
+    --radius: 10px;
+    --topbar-h: 46px;
+    --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    accent-color: var(--accent);
+  }
   @media (prefers-color-scheme: dark) {
-    body { background: #17171a; color: #dcdce0; }
-    .card { background: #1f1f23; border-color: #34343a; }
-    .card:hover { border-color: #4a4a52; }
-    code { background: #2a2a30; }
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #0c0c0d;
+      --surface: #131315;
+      --surface-2: #1a1a1d;
+      --surface-subtle: #1f1f23;
+      --surface-hover: #27272c;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --ink: #f4f4f6;
+      --ink-2: #a1a1aa;
+      --ink-3: #7c7c86;
+      --accent: #f06a43;
+      --accent-hover: #f5805d;
+      --accent-soft: rgba(240, 106, 67, 0.14);
+      --accent-ink: #ffb39b;
+      --on-accent: #0c0c0d;
+      --forest: #34d399;
+      --forest-soft: rgba(52, 211, 153, 0.13);
+      --forest-ink: #a7f3d0;
+      --crimson: #f87171;
+      --crimson-soft: rgba(248, 113, 113, 0.14);
+      --crimson-ink: #fecaca;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+    }
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0c0c0d;
+    --surface: #131315;
+    --surface-2: #1a1a1d;
+    --surface-subtle: #1f1f23;
+    --surface-hover: #27272c;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.15);
+    --ink: #f4f4f6;
+    --ink-2: #a1a1aa;
+    --ink-3: #7c7c86;
+    --accent: #f06a43;
+    --accent-hover: #f5805d;
+    --accent-soft: rgba(240, 106, 67, 0.14);
+    --accent-ink: #ffb39b;
+    --on-accent: #0c0c0d;
+    --forest: #34d399;
+    --forest-soft: rgba(52, 211, 153, 0.13);
+    --forest-ink: #a7f3d0;
+    --crimson: #f87171;
+    --crimson-soft: rgba(248, 113, 113, 0.14);
+    --crimson-ink: #fecaca;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font: 13.5px/1.5 var(--font-ui);
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .hidden { display: none !important; }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .topbar {
+    height: var(--topbar-h); display: flex; align-items: center; justify-content: space-between;
+    padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--border);
+  }
+  .topbar-left { display: flex; align-items: center; gap: 8px; }
+  .brand-mark { width: 16px; height: 16px; color: var(--ink); flex-shrink: 0; }
+  .brand-name { font-size: 14.5px; font-weight: 650; letter-spacing: -0.025em; }
+  .brand-sep { color: var(--border-strong); font-family: var(--font-mono); font-size: 11px; }
+  .brand-sub {
+    font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
+    letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3);
+  }
+  .brand-ver {
+    font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 10.5px;
+    color: var(--ink-3); padding: 1px 5px; border: 1px solid var(--border);
+    border-radius: var(--radius-sm); background: var(--surface-subtle);
+  }
+  .topbar-right { display: flex; align-items: center; gap: 8px; }
+  .icon-btn {
+    width: 28px; height: 28px; padding: 0; border: 1px solid var(--border);
+    border-radius: var(--radius-sm); background: var(--surface); color: var(--ink-2);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .icon-btn:hover { color: var(--ink); border-color: var(--border-strong); background: var(--surface-subtle); }
+  .metric-bar {
+    display: flex; align-items: center; padding: 8px 16px; background: var(--surface);
+    border-bottom: 1px solid var(--border); font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--ink-2); overflow-x: auto;
+  }
+  .metric-seg { display: inline-flex; align-items: baseline; gap: 6px; padding-right: 16px; white-space: nowrap; }
+  .metric-seg + .metric-seg { padding-left: 16px; border-left: 1px solid var(--border); }
+  .metric-k { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+  .metric-v { font-weight: 700; color: var(--ink); }
+  .metric-ok { color: var(--forest); }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 28px 20px 36px; display: flex; flex-direction: column; gap: 18px; }
+  h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.025em; margin: 0 0 6px; }
+  .sub { color: var(--ink-2); margin: 0; }
+  .sub a { color: var(--accent); text-decoration: none; font-weight: 500; }
+  .sub a:hover { text-decoration: underline; }
+  .sample-ledger {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden;
+  }
+  .sample-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center;
+    padding: 14px 16px; border-bottom: 1px solid var(--border); border-left: 3px solid var(--forest);
+  }
+  .sample-row[data-sev="err"] { border-left-color: var(--crimson); }
+  .sample-row:last-child { border-bottom: 0; }
+  .sample-top { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-bottom: 3px; }
+  .sample-copy h2 { font-size: 14.5px; font-weight: 650; margin: 0; }
+  .sample-copy p { margin: 0; color: var(--ink-2); font-size: 13px; }
+  .sample-meta {
+    display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px;
+    font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11px; color: var(--ink-3);
+  }
+  .sample-meta a { color: var(--ink-2); }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px;
+    border-radius: var(--radius-sm); font-family: var(--font-mono);
+    font-size: 10px; font-weight: 700; letter-spacing: 0.05em;
+  }
+  .status-ok { background: var(--forest-soft); color: var(--forest-ink); }
+  .status-err { background: var(--crimson-soft); color: var(--crimson-ink); }
+  .pill-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .bar-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    padding: 5px 11px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
+    background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 600;
+    text-decoration: none; white-space: nowrap; transition: background 0.12s ease, border-color 0.12s ease;
+  }
+  .bar-btn:hover { background: var(--surface-subtle); }
+  .bar-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .bar-btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .note-box {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 12px 14px; font-size: 12.5px; color: var(--ink-2); display: flex; flex-direction: column; gap: 6px;
+  }
+  code {
+    background: var(--surface-subtle); border: 1px solid var(--border);
+    padding: 1px 5px; border-radius: 4px; font-family: var(--font-mono); font-size: 11.5px; color: var(--ink);
+  }
+  .foot { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+  @media (max-width: 640px) {
+    .sample-row { grid-template-columns: 1fr; }
   }
 </style>
-<h1>vaseweld 2.1.0</h1>
-<p class="sub">Three welds of the same pair of slices, each drawn from its real G-code.
-Open one and drag the slider past a weld, or <a href="./">open the live WASM browser weld tool</a>.</p>
-<a class="card" href="vase-above.html"><h2>vase-above</h2><p>a solid base with the vase starting at Z=6.2, just under the belly</p><p class="ok">vaseweld check: OK</p><p class="raw">G-code: vase-above.gcode</p></a><a class="card" href="vase-below.html"><h2>vase-below</h2><p>a vase body with a solid lid from Z=30.2, so the neck and lip are solid</p><p class="ok">vaseweld check: OK</p><p class="raw">G-code: vase-below.gcode</p></a><a class="card" href="base-vase-lid.html"><h2>base-vase-lid</h2><p>a solid base, a spiral body from Z=6.2, and a solid neck and lip from Z=30.2</p><p class="ok">vaseweld check: OK</p><p class="raw">G-code: base-vase-lid.gcode</p></a>
-<p class="sub" style="margin-top:22px">Rebuild all of this from a fresh clone with
-<code>cargo build --release</code> and <code>python sim/demo.py</code>.</p>
-<p class="sub">These three use the two slices committed to the repo. With PrusaSlicer 2.9.x,
-OrcaSlicer, or BambuStudio installed, <code>vaseweld auto vase.3mf --at 6.2 -o hybrid.gcode</code>
-does both slicing passes and the weld in one command, so you never handle the intermediate files.</p>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-left">
+    <svg class="brand-mark" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="0.75" y="0.75" width="14.5" height="14.5" rx="2" stroke="currentColor" stroke-width="1.25"/>
+      <rect x="3" y="3" width="5.5" height="5.5" rx="0.75" fill="var(--accent)"/>
+      <line x1="10.25" y1="3.5" x2="13" y2="3.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="square"/>
+      <line x1="10.25" y1="6.5" x2="13" y2="6.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="square"/>
+      <line x1="3" y1="11.5" x2="13" y2="11.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="square"/>
+    </svg>
+    <span class="brand-name">vaseweld</span>
+    <span class="brand-sep" aria-hidden="true">/</span>
+    <span class="brand-sub">Samples</span>
+    <span class="brand-ver">v2.2.0</span>
+  </div>
+  <div class="topbar-right">
+    <a class="bar-btn" href="./">Live WASM tool</a>
+    <button type="button" class="icon-btn" id="theme-toggle" aria-label="Switch light/dark theme" title="Switch light/dark theme">
+      <svg id="icon-sun" class="hidden" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.35"/>
+        <path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M12.4 3.6l-1.05 1.05M4.65 11.35L3.6 12.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+      </svg>
+      <svg id="icon-moon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M12.75 9.9A5.25 5.25 0 0 1 6.1 3.25a5.5 5.5 0 1 0 6.65 6.65z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </div>
+</header>
+<div class="metric-bar">
+  <div class="metric-seg"><span class="metric-k">SAMPLES</span><span class="metric-v">3</span></div>
+  <div class="metric-seg"><span class="metric-k">CHECKS</span><span class="metric-v metric-ok">3/3 OK</span></div>
+  <div class="metric-seg"><span class="metric-k">SOURCE</span><span class="metric-v">vase_40mm.stl (0.2 mm)</span></div>
+  <div class="metric-seg"><span class="metric-k">OUTPUT E</span><span class="metric-v">relative (M83)</span></div>
+</div>
+<main class="wrap">
+  <div>
+    <h1>Static sample welds</h1>
+    <p class="sub">Three welds of the same pair of committed slices, each rendered from its real G-code toolpath. Open a preview to scrub across the seam, or launch the <a href="./">live WASM browser weld tool</a>.</p>
+  </div>
+  <section class="sample-ledger"><div class="sample-row" data-sev="ok"><div class="sample-copy"><div class="sample-top"><h2>vase-above</h2><span class="status-pill status-ok"><span class="pill-dot"></span>CHECK OK</span></div><p>Solid base with the spiral vase starting at Z=6.2, just under the belly.</p><div class="sample-meta"><span>--at 6.2</span><span>G-code: <a href="vase-above.gcode">vase-above.gcode</a></span></div></div><div class="sample-actions"><a class="bar-btn bar-btn-primary" href="vase-above.html">Open preview</a></div></div><div class="sample-row" data-sev="ok"><div class="sample-copy"><div class="sample-top"><h2>vase-below</h2><span class="status-pill status-ok"><span class="pill-dot"></span>CHECK OK</span></div><p>Spiral vase body with a solid lid from Z=30.2, closing the neck and lip.</p><div class="sample-meta"><span>--vase-first --at 30.2</span><span>G-code: <a href="vase-below.gcode">vase-below.gcode</a></span></div></div><div class="sample-actions"><a class="bar-btn bar-btn-primary" href="vase-below.html">Open preview</a></div></div><div class="sample-row" data-sev="ok"><div class="sample-copy"><div class="sample-top"><h2>base-vase-lid</h2><span class="status-pill status-ok"><span class="pill-dot"></span>CHECK OK</span></div><p>Solid base, spiral body from Z=6.2, and solid neck and lip from Z=30.2.</p><div class="sample-meta"><span>--at 6.2 --at 30.2</span><span>G-code: <a href="base-vase-lid.gcode">base-vase-lid.gcode</a></span></div></div><div class="sample-actions"><a class="bar-btn bar-btn-primary" href="base-vase-lid.html">Open preview</a></div></div></section>
+  <div class="note-box">
+    <div>Rebuild from a fresh clone with <code>cargo build --release</code> and <code>python sim/demo.py</code>.</div>
+    <div>With PrusaSlicer 2.9.x, OrcaSlicer, or BambuStudio installed, <code>vaseweld auto vase.3mf --at 6.2 -o hybrid.gcode</code> runs both slicing passes and the weld in one command.</div>
+  </div>
+  <div class="foot">Christo Bosch / Booyaka101</div>
+</main>
+<script>
+(function () {
+  const THEME_KEY = "booyaka:theme";
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    const dark = theme === "dark";
+    document.getElementById("icon-sun").classList.toggle("hidden", !dark);
+    document.getElementById("icon-moon").classList.toggle("hidden", dark);
+  }
+  function initialTheme() {
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === "light" || saved === "dark") return saved;
+    } catch (_) {}
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+  document.getElementById("theme-toggle").addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
+    applyTheme(next);
+  });
+  applyTheme(initialTheme());
+})();
+</script>
+</body>
 </html>

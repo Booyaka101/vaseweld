@@ -1,108 +1,544 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__ - vaseweld preview</title>
 <style>
-  :root { color-scheme: light dark; }
+  :root {
+    color-scheme: light;
+    --bg: #f8f8f9;
+    --surface: #ffffff;
+    --surface-2: #ffffff;
+    --surface-subtle: #f1f1f3;
+    --surface-hover: #e8e8ec;
+    --border: rgba(15, 15, 20, 0.08);
+    --border-strong: rgba(15, 15, 20, 0.16);
+    --ink: #111113;
+    --ink-2: #52525b;
+    --ink-3: #71717a;
+    --accent: #d94e2a;
+    --accent-hover: #c2411f;
+    --accent-soft: rgba(217, 78, 42, 0.10);
+    --accent-ink: #9f3216;
+    --on-accent: #ffffff;
+    --forest: #15803d;
+    --forest-soft: rgba(21, 128, 61, 0.10);
+    --forest-ink: #14532d;
+    --steel: #0369a1;
+    --steel-soft: rgba(3, 105, 161, 0.10);
+    --steel-ink: #0c4a6e;
+    --switch-off: #d4d4d8;
+    --switch-thumb: #ffffff;
+    --grid-line: rgba(15, 15, 20, 0.055);
+    --grid-axis: rgba(15, 15, 20, 0.14);
+    --shadow-sm: 0 1px 2px rgba(15, 15, 20, 0.05);
+    --shadow-md: 0 10px 28px rgba(15, 15, 20, 0.10);
+    --radius-sm: 6px;
+    --radius: 10px;
+    --topbar-h: 46px;
+    --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    accent-color: var(--accent);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #0c0c0d;
+      --surface: #131315;
+      --surface-2: #1a1a1d;
+      --surface-subtle: #1f1f23;
+      --surface-hover: #27272c;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --ink: #f4f4f6;
+      --ink-2: #a1a1aa;
+      --ink-3: #7c7c86;
+      --accent: #f06a43;
+      --accent-hover: #f5805d;
+      --accent-soft: rgba(240, 106, 67, 0.14);
+      --accent-ink: #ffb39b;
+      --on-accent: #0c0c0d;
+      --forest: #34d399;
+      --forest-soft: rgba(52, 211, 153, 0.13);
+      --forest-ink: #a7f3d0;
+      --steel: #60a5fa;
+      --steel-soft: rgba(96, 165, 250, 0.14);
+      --steel-ink: #bfdbfe;
+      --switch-off: #323238;
+      --switch-thumb: #f4f4f6;
+      --grid-line: rgba(255, 255, 255, 0.05);
+      --grid-axis: rgba(255, 255, 255, 0.14);
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+      --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.50);
+    }
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0c0c0d;
+    --surface: #131315;
+    --surface-2: #1a1a1d;
+    --surface-subtle: #1f1f23;
+    --surface-hover: #27272c;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.15);
+    --ink: #f4f4f6;
+    --ink-2: #a1a1aa;
+    --ink-3: #7c7c86;
+    --accent: #f06a43;
+    --accent-hover: #f5805d;
+    --accent-soft: rgba(240, 106, 67, 0.14);
+    --accent-ink: #ffb39b;
+    --on-accent: #0c0c0d;
+    --forest: #34d399;
+    --forest-soft: rgba(52, 211, 153, 0.13);
+    --forest-ink: #a7f3d0;
+    --steel: #60a5fa;
+    --steel-soft: rgba(96, 165, 250, 0.14);
+    --steel-ink: #bfdbfe;
+    --switch-off: #323238;
+    --switch-thumb: #f4f4f6;
+    --grid-line: rgba(255, 255, 255, 0.05);
+    --grid-axis: rgba(255, 255, 255, 0.14);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+    --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.50);
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: #fafaf9; color: #3c3c41;
-         overflow-x: hidden; }
-  header { padding: 14px 18px 8px; }
-  h1 { margin: 0; font-size: 16px; font-weight: 600; }
-  .sub { color: #85858c; font-size: 13px; }
-  .legend { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; }
-  .key { display: flex; align-items: center; gap: 6px; }
-  .key i { width: 11px; height: 11px; border-radius: 2px; display: inline-block; }
-  main { display: flex; gap: 18px; padding: 0 18px 18px; flex-wrap: wrap; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font: 13.5px/1.45 var(--font-ui);
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .hidden { display: none !important; }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  html[data-embed="1"] [data-hide-embed] { display: none !important; }
+
+  .topbar {
+    height: var(--topbar-h);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 30;
+  }
+  .topbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .brand-mark { display: block; width: 16px; height: 16px; color: var(--ink); flex-shrink: 0; }
+  .brand-name { font-size: 14px; font-weight: 650; letter-spacing: -0.025em; white-space: nowrap; }
+  .brand-sep { color: var(--border-strong); font-family: var(--font-mono); font-size: 11px; }
+  .brand-sub {
+    font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
+    letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap;
+  }
+  .file-title {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .topbar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .icon-btn {
+    width: 28px; height: 28px; padding: 0;
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    background: var(--surface); color: var(--ink-2);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+  }
+  .icon-btn:hover { color: var(--ink); border-color: var(--border-strong); background: var(--surface-subtle); }
+
+  .metric-bar {
+    display: flex; align-items: center; flex-wrap: nowrap; gap: 0;
+    padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--border);
+    font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+    font-size: 11.5px; color: var(--ink-2); overflow-x: auto;
+  }
+  .metric-seg { display: inline-flex; align-items: baseline; gap: 6px; padding-right: 16px; white-space: nowrap; }
+  .metric-seg + .metric-seg { padding-left: 16px; border-left: 1px solid var(--border); }
+  .metric-k { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+  .metric-v { font-weight: 700; color: var(--ink); }
+
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 14px 16px 22px; display: flex; flex-direction: column; gap: 12px; }
+  .intro-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .sub { color: var(--ink-2); font-size: 12.5px; margin: 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px 14px; font-size: 12px; color: var(--ink-2); }
+  .key { display: inline-flex; align-items: center; gap: 6px; }
+  .key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex-shrink: 0; }
+  .key i.sw-normal { background: var(--steel) !important; }
+  .key i.sw-vase { background: var(--accent) !important; }
+
+  .canvas-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr); gap: 12px; }
+  .panel {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
   /* The canvas must be sized by CSS. With only the width/height attributes, setting
      canvas.width for the device pixel ratio also changes its layout width, which
      feeds back and blows the element up on any HiDPI screen. */
-  canvas { background: #fff; border: 1px solid #e6e6e3; border-radius: 6px; touch-action: none;
-           display: block; width: 100%; height: auto; }
-  #top { aspect-ratio: 1 / 1; }
-  #side { aspect-ratio: 3 / 4; }
-  .panel { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1 1 300px;
-           max-width: 560px; }
-  .cap { font-size: 12px; color: #85858c; }
-  .controls { padding: 0 18px 20px; display: flex; align-items: center; gap: 12px;
-              flex-wrap: wrap; }
-  @media (max-width: 700px) {
-    header, main, .controls { padding-left: 12px; padding-right: 12px; }
-    .legend { gap: 6px; flex-direction: column; }
-    .readout { min-width: 0; font-size: 13px; }
-    /* Both views, their labels and the slider have to fit one phone screen, or the
-       front view draws its content below the fold where nobody sees it. */
-    h1 { font-size: 15px; }
+  canvas {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    touch-action: none;
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  #top { aspect-ratio: 1 / 1; max-height: 540px; }
+  #side { aspect-ratio: 3 / 4; max-height: 540px; }
+  .cap {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+    font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-3);
+  }
+
+  .controls-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .section-strip {
+    position: relative;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    overflow: hidden;
+    display: flex;
+  }
+  .sec-band { height: 100%; }
+  .sec-band-normal { background: var(--steel); opacity: 0.72; }
+  .sec-band-vase { background: var(--accent); opacity: 0.88; }
+  .seam-tick {
+    position: absolute;
+    top: -1px;
+    bottom: -1px;
+    width: 2px;
+    background: var(--ink);
+    transform: translateX(-1px);
+    cursor: pointer;
+    border: 0;
+    padding: 0;
+  }
+  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  input[type=range] { flex: 1 1 200px; min-width: 0; accent-color: var(--accent); cursor: pointer; }
+  .bar-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    padding: 4px 10px; border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong); background: var(--surface);
+    color: var(--ink); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  }
+  .bar-btn:hover { background: var(--surface-subtle); border-color: var(--ink-3); }
+  .bar-btn.is-active { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+  .readout-wrap { display: inline-flex; align-items: center; gap: 8px; min-width: 196px; }
+  .readout { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .seam-pill {
+    display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 4px;
+    background: var(--accent-soft); color: var(--accent-ink);
+    font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .cut-jumps { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+
+  .toggle-chip {
+    display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-2);
+    padding: 3px 9px 3px 7px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+    background: var(--surface); cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  .toggle-chip:hover { border-color: var(--border-strong); color: var(--ink); }
+  .sw-control { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
+  .sw-input { position: absolute; opacity: 0; width: 28px; height: 16px; margin: 0; cursor: pointer; }
+  .sw-track {
+    width: 28px; height: 16px; border-radius: 999px; background: var(--switch-off);
+    border: 1px solid var(--border-strong); position: relative;
+    transition: background 0.14s ease, border-color 0.14s ease;
+  }
+  .sw-thumb {
+    position: absolute; top: 1px; left: 1px; width: 12px; height: 12px;
+    border-radius: 50%; background: var(--switch-thumb);
+    transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .sw-input:checked + .sw-track { background: var(--accent); border-color: var(--accent); }
+  .sw-input:checked + .sw-track .sw-thumb { transform: translateX(12px); }
+  .sw-input:focus-visible + .sw-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .foot-hint {
+    font-family: var(--font-mono); font-size: 11px; color: var(--ink-3);
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  }
+  kbd {
+    font-family: var(--font-mono); font-size: 10.5px; padding: 1px 4px;
+    border-radius: 4px; border: 1px solid var(--border-strong);
+    background: var(--surface-subtle); color: var(--ink-2);
+  }
+
+  @media (max-width: 780px) {
+    .canvas-grid { grid-template-columns: 1fr; }
+    #top, #side { max-height: 32vh; }
     .sub { display: none; }
-    .legend { font-size: 12px; margin-top: 6px; }
-    .cap { font-size: 11px; }
-    canvas { max-height: 29vh; }
-    main { gap: 8px; padding-bottom: 8px; }
-    .panel { gap: 2px; }
-    .controls { position: sticky; bottom: 0; padding-top: 10px; padding-bottom: 12px;
-                background: #fafaf9; border-top: 1px solid #e6e6e3; }
-  }
-  @media (max-width: 700px) and (prefers-color-scheme: dark) {
-    .controls { background: #17171a; border-top-color: #34343a; }
-  }
-  input[type=range] { flex: 1 1 180px; min-width: 0; }
-  button { font: inherit; padding: 4px 12px; border: 1px solid #d0d0cc; border-radius: 5px;
-           background: #fff; cursor: pointer; }
-  button:hover { background: #f2f2ef; }
-  .readout { font-variant-numeric: tabular-nums; min-width: 190px; }
-  label { display: flex; align-items: center; gap: 6px; }
-  @media (prefers-color-scheme: dark) {
-    body { background: #17171a; color: #dcdce0; }
-    canvas { background: #1f1f23; border-color: #34343a; }
-    button { background: #232329; color: inherit; border-color: #3a3a42; }
-    button:hover { background: #2b2b32; }
+    .wrap { padding: 10px 12px 14px; gap: 8px; }
+    .panel { padding: 8px; }
+    .controls-card { position: sticky; bottom: 0; border-radius: var(--radius) var(--radius) 0 0; }
+    .readout-wrap { min-width: 0; }
   }
 </style>
-<header>
-  <h1>__TITLE__</h1>
-  <div class="sub">Every bead drawn at the width the G-code actually asks for.
-    Drag the slider past a weld to watch stacked layers become a spiral.</div>
-  <div class="legend">__LEGEND__</div>
+</head>
+<body>
+<header class="topbar" data-hide-embed>
+  <div class="topbar-left">
+    <svg class="brand-mark" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="0.75" y="0.75" width="14.5" height="14.5" rx="2" stroke="currentColor" stroke-width="1.25"/>
+      <rect x="3" y="3" width="5.5" height="5.5" rx="0.75" fill="var(--accent)"/>
+      <line x1="10.25" y1="3.5" x2="13" y2="3.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="square"/>
+      <line x1="10.25" y1="6.5" x2="13" y2="6.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="square"/>
+      <line x1="3" y1="11.5" x2="13" y2="11.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="square"/>
+    </svg>
+    <span class="brand-name">vaseweld</span>
+    <span class="brand-sep" aria-hidden="true">/</span>
+    <span class="brand-sub">Preview</span>
+    <span class="brand-sep" aria-hidden="true">/</span>
+    <h1 class="file-title">__TITLE__</h1>
+  </div>
+  <div class="topbar-right">
+    <button type="button" class="icon-btn" id="theme-toggle" aria-label="Switch light/dark theme" title="Switch light/dark theme">
+      <svg id="icon-sun" class="hidden" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.35"/>
+        <path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M12.4 3.6l-1.05 1.05M4.65 11.35L3.6 12.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+      </svg>
+      <svg id="icon-moon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M12.75 9.9A5.25 5.25 0 0 1 6.1 3.25a5.5 5.5 0 1 0 6.65 6.65z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </div>
 </header>
-<main>
-  <div class="panel"><canvas id="top" width="520" height="520"></canvas>
-    <div class="cap">from above</div></div>
-  <div class="panel"><canvas id="side" width="380" height="520"></canvas>
-    <div class="cap">from the front</div></div>
-</main>
-<div class="controls">
-  <button id="play">Play</button>
-  <input type="range" id="slider" min="1" value="1">
-  <span class="readout" id="readout"></span>
-  <label><input type="checkbox" id="stack"> stack the top view</label>
+<div class="metric-bar" id="metrics"></div>
+<div class="wrap">
+  <div class="intro-row">
+    <p class="sub">Every bead drawn at the width the G-code asks for. Scrub across a seam to watch stacked layers become a spiral.</p>
+    <div class="legend">__LEGEND__</div>
+  </div>
+  <main class="canvas-grid">
+    <div class="panel">
+      <canvas id="top" width="520" height="520"></canvas>
+      <div class="cap"><span>Top view (XY)</span><span id="cap-xy"></span></div>
+    </div>
+    <div class="panel">
+      <canvas id="side" width="380" height="520"></canvas>
+      <div class="cap"><span>Front view (XZ)</span><span id="cap-z"></span></div>
+    </div>
+  </main>
+  <div class="controls-card">
+    <div class="section-strip" id="section-strip" aria-hidden="true"></div>
+    <div class="controls">
+      <button type="button" class="bar-btn" id="play" aria-label="Play or pause layers">
+        <svg id="play-icon" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M3 1.75L10 6l-7 4.25z"/></svg>
+        <span id="play-label">Play</span>
+      </button>
+      <input type="range" id="slider" min="1" value="1" aria-label="Layer preview slider">
+      <div class="readout-wrap">
+        <span class="readout" id="readout"></span>
+        <span class="seam-pill hidden" id="seam-pill">Seam</span>
+      </div>
+      <div class="cut-jumps" id="cut-jumps"></div>
+      <label class="toggle-chip">
+        <span class="sw-control">
+          <input type="checkbox" class="sw-input" id="stack">
+          <span class="sw-track"><span class="sw-thumb"></span></span>
+        </span>
+        <span>Stack top</span>
+      </label>
+    </div>
+  </div>
+  <div class="foot-hint" data-hide-embed>
+    <span><kbd>Space</kbd> play/pause · <kbd>&larr;</kbd> <kbd>&rarr;</kbd> step layer · <kbd>Shift</kbd> + arrow steps 10</span>
+    <span>Christo Bosch / Booyaka101</span>
+  </div>
 </div>
 <script>
 // Wrapped: a bare `const top` at global scope collides with the non-configurable
 // window.top and silently stops the whole script from running.
 (function () {
+const THEME_KEY = "booyaka:theme";
 const DATA = __DATA__;
-const COLOUR = { normal: "__NORMAL__", vase: "__VASE__" };
-const layers = DATA.layers, roles = DATA.roles, cuts = new Set(DATA.cuts);
+const layers = DATA.layers, roles = DATA.roles, cuts = new Set(DATA.cuts || []);
 const [minX, minY, maxX, maxY] = DATA.bounds;
-const minZ = layers[0].z, maxZ = layers[layers.length - 1].z;
+const minZ = layers.length ? layers[0].z : 0;
+const maxZ = layers.length ? layers[layers.length - 1].z : 0;
 const topView = document.getElementById("top"), sideView = document.getElementById("side");
 const slider = document.getElementById("slider"), readout = document.getElementById("readout");
-const stack = document.getElementById("stack"), play = document.getElementById("play");
-slider.max = layers.length;
+const seamPill = document.getElementById("seam-pill"), stack = document.getElementById("stack");
+const play = document.getElementById("play"), playLabel = document.getElementById("play-label");
+const playIcon = document.getElementById("play-icon"), jumps = document.getElementById("cut-jumps");
+const strip = document.getElementById("section-strip"), metrics = document.getElementById("metrics");
+
+if (new URLSearchParams(location.search).get("embed") === "1") {
+  document.documentElement.dataset.embed = "1";
+}
+
+function palette() {
+  const cs = getComputedStyle(document.documentElement);
+  return {
+    normal: cs.getPropertyValue("--steel").trim() || "__NORMAL__",
+    vase: cs.getPropertyValue("--accent").trim() || "__VASE__",
+    grid: cs.getPropertyValue("--grid-line").trim() || "rgba(15,15,20,0.06)",
+    axis: cs.getPropertyValue("--grid-axis").trim() || "rgba(15,15,20,0.14)",
+    ink3: cs.getPropertyValue("--ink-3").trim() || "#71717a"
+  };
+}
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const dark = theme === "dark";
+  document.getElementById("icon-sun").classList.toggle("hidden", !dark);
+  document.getElementById("icon-moon").classList.toggle("hidden", dark);
+  draw();
+}
+
+function initialTheme() {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === "light" || saved === "dark") return saved;
+  } catch (_) {}
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+document.getElementById("theme-toggle").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
+  applyTheme(next);
+});
+
+window.addEventListener("message", (ev) => {
+  if (ev.origin !== window.location.origin) return;
+  if (ev.data && ev.data.type === "booyaka:theme" && (ev.data.theme === "light" || ev.data.theme === "dark")) {
+    applyTheme(ev.data.theme);
+  }
+});
+
+function addMetric(k, v) {
+  const seg = document.createElement("div");
+  seg.className = "metric-seg";
+  const key = document.createElement("span");
+  key.className = "metric-k";
+  key.textContent = k;
+  const val = document.createElement("span");
+  val.className = "metric-v";
+  val.textContent = v;
+  seg.appendChild(key);
+  seg.appendChild(val);
+  metrics.appendChild(seg);
+}
+
+const spanX = Math.max(maxX - minX, 0);
+const spanY = Math.max(maxY - minY, 0);
+const spanZ = Math.max(maxZ - minZ, 0);
+addMetric("LAYERS", String(layers.length));
+addMetric("Z RANGE", minZ.toFixed(2) + " - " + maxZ.toFixed(2) + " mm");
+addMetric("FOOTPRINT", spanX.toFixed(1) + " x " + spanY.toFixed(1) + " mm");
+addMetric("CUTS", DATA.cuts && DATA.cuts.length
+  ? DATA.cuts.map((c) => "L" + c + " (" + layers[Math.min(c, layers.length) - 1].z.toFixed(2) + ")").join(", ")
+  : "none");
+addMetric("SECTIONS", String((DATA.sections || []).length || 1));
+document.getElementById("cap-xy").textContent = spanX.toFixed(1) + " x " + spanY.toFixed(1) + " mm";
+document.getElementById("cap-z").textContent = spanX.toFixed(1) + " x " + spanZ.toFixed(1) + " mm";
+
+// Proportional section strip + seam tick markers.
+if (layers.length) {
+  let i = 0;
+  while (i < roles.length) {
+    const r = roles[i];
+    let j = i + 1;
+    while (j < roles.length && roles[j] === r) j++;
+    const band = document.createElement("div");
+    band.className = "sec-band " + (r === "vase" ? "sec-band-vase" : "sec-band-normal");
+    band.style.width = (((j - i) / roles.length) * 100).toFixed(3) + "%";
+    strip.appendChild(band);
+    i = j;
+  }
+  for (const cutLayer of (DATA.cuts || [])) {
+    const tick = document.createElement("button");
+    tick.type = "button";
+    tick.className = "seam-tick";
+    tick.style.left = (((cutLayer - 1) / Math.max(layers.length - 1, 1)) * 100).toFixed(3) + "%";
+    tick.title = "Seam at layer " + cutLayer;
+    tick.onclick = () => { stopPlay(); slider.value = String(cutLayer); draw(); };
+    strip.appendChild(tick);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "bar-btn mono";
+    btn.dataset.cut = String(cutLayer);
+    btn.textContent = "L" + cutLayer;
+    btn.title = "Jump to seam at layer " + cutLayer;
+    btn.onclick = () => { stopPlay(); slider.value = String(cutLayer); draw(); };
+    jumps.appendChild(btn);
+  }
+}
+
+slider.max = String(Math.max(layers.length, 1));
 // Land on the first weld, which is the thing worth looking at, not the finished lid.
-slider.value = cuts.size ? Math.min(...DATA.cuts) : layers.length;
+slider.value = String(cuts.size ? Math.min(...DATA.cuts) : Math.max(layers.length, 1));
 
 function fit(canvas, w, h) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const box = canvas.getBoundingClientRect();
-  canvas.width = Math.max(1, Math.round(box.width * dpr));
-  canvas.height = Math.max(1, Math.round(box.height * dpr));
+  const width = Math.max(box.width, 1);
+  const height = Math.max(box.height, 1);
+  canvas.width = Math.max(1, Math.round(width * dpr));
+  canvas.height = Math.max(1, Math.round(height * dpr));
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const pad = 14;
-  const scale = Math.min((box.width - 2 * pad) / w, (box.height - 2 * pad) / h);
-  return { ctx, scale, pad, width: box.width, height: box.height };
+  const pad = 20;
+  const scale = Math.min((width - 2 * pad) / Math.max(w, 0.001), (height - 2 * pad) / Math.max(h, 0.001));
+  return { ctx, scale, pad, width, height };
+}
+
+function drawGrid(ctx, width, height, colGrid, colAxis) {
+  const step = 28;
+  ctx.save();
+  ctx.strokeStyle = colGrid;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = step; x < width; x += step) {
+    ctx.moveTo(x + 0.5, 0);
+    ctx.lineTo(x + 0.5, height);
+  }
+  for (let y = step; y < height; y += step) {
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(width, y + 0.5);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = colAxis;
+  ctx.beginPath();
+  ctx.moveTo(width / 2, 0);
+  ctx.lineTo(width / 2, height);
+  ctx.moveTo(0, height / 2);
+  ctx.lineTo(width, height / 2);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function strokePath(ctx, pts, project) {
@@ -115,32 +551,60 @@ function strokePath(ctx, pts, project) {
 }
 
 function draw() {
-  const upto = +slider.value;
+  if (!layers.length) return;
+  const colours = palette();
+  const upto = Math.min(Math.max(+slider.value || 1, 1), layers.length);
   const z = layers[upto - 1].z;
-  readout.textContent = `layer ${upto} of ${layers.length}   Z ${z.toFixed(2)} mm` +
-    (cuts.has(upto) ? "   \u2190 weld" : "");
+  const onSeam = cuts.has(upto);
+  readout.textContent = "L" + upto + "/" + layers.length + " · Z " + z.toFixed(2) + " mm";
+  seamPill.classList.toggle("hidden", !onSeam);
+  for (const btn of jumps.querySelectorAll("[data-cut]")) {
+    btn.classList.toggle("is-active", Number(btn.dataset.cut) === upto);
+  }
 
   const w = maxX - minX, h = maxY - minY;
   const a = fit(topView, w, h);
   a.ctx.clearRect(0, 0, a.width, a.height);
+  drawGrid(a.ctx, a.width, a.height, colours.grid, colours.axis);
   const ox = (a.width - w * a.scale) / 2, oy = (a.height - h * a.scale) / 2;
   const toTop = (x, y) => [ox + (x - minX) * a.scale, a.height - oy - (y - minY) * a.scale];
 
   const zSpan = Math.max(maxZ - minZ, 0.001);
   const b = fit(sideView, w, zSpan);
   b.ctx.clearRect(0, 0, b.width, b.height);
+  drawGrid(b.ctx, b.width, b.height, colours.grid, colours.axis);
   const sx = (b.width - w * b.scale) / 2, sy = (b.height - zSpan * b.scale) / 2;
   const toSide = (x, zz) => [sx + (x - minX) * b.scale, b.height - sy - (zz - minZ) * b.scale];
 
+  // Draw dashed horizontal Z-seam reference lines behind the front toolpaths.
+  if (cuts.size) {
+    b.ctx.save();
+    b.ctx.strokeStyle = colours.vase;
+    b.ctx.lineWidth = 1;
+    b.ctx.setLineDash([4, 4]);
+    b.ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    b.ctx.fillStyle = colours.vase;
+    for (const cutLayer of DATA.cuts) {
+      const cz = layers[Math.min(cutLayer, layers.length) - 1].z;
+      const py = Math.round(toSide(minX, cz)[1]) + 0.5;
+      b.ctx.globalAlpha = 0.55;
+      b.ctx.beginPath();
+      b.ctx.moveTo(0, py);
+      b.ctx.lineTo(b.width, py);
+      b.ctx.stroke();
+      b.ctx.globalAlpha = 0.9;
+      b.ctx.fillText("Z=" + cz.toFixed(2), 6, Math.max(11, py - 4));
+    }
+    b.ctx.restore();
+  }
+
   a.ctx.lineCap = b.ctx.lineCap = "round";
   a.ctx.lineJoin = b.ctx.lineJoin = "round";
-  // The front view builds up so you can see the sections stack. The top view shows
-  // the layer under the slider, because 200 stacked loops is just a filled disc.
   const topFrom = stack.checked ? 1 : Math.max(1, upto - 1);
   for (let i = 1; i <= upto; i++) {
     const layer = layers[i - 1];
-    const colour = COLOUR[roles[i - 1]] || COLOUR.normal;
-    b.ctx.globalAlpha = i === upto ? 1 : 0.35 + 0.65 * (i / upto);
+    const colour = roles[i - 1] === "vase" ? colours.vase : colours.normal;
+    b.ctx.globalAlpha = i === upto ? 1 : 0.32 + 0.68 * (i / upto);
     b.ctx.strokeStyle = colour;
     for (const path of layer.paths) {
       b.ctx.lineWidth = Math.max(path.w * b.scale, 0.6);
@@ -163,14 +627,24 @@ function draw() {
 }
 
 let timer = null;
+function setPlayUI(playing) {
+  playLabel.textContent = playing ? "Pause" : "Play";
+  playIcon.innerHTML = playing
+    ? '<rect x="2.5" y="2" width="2.5" height="8" rx="0.5"/><rect x="7" y="2" width="2.5" height="8" rx="0.5"/>'
+    : '<path d="M3 1.75L10 6l-7 4.25z"/>';
+}
+function stopPlay() {
+  if (timer) { clearInterval(timer); timer = null; setPlayUI(false); }
+}
 play.onclick = () => {
-  if (timer) { clearInterval(timer); timer = null; play.textContent = "Play"; return; }
-  play.textContent = "Pause";
+  if (!layers.length) return;
+  if (timer) { stopPlay(); return; }
+  setPlayUI(true);
   if (+slider.value >= layers.length) slider.value = 1;
   timer = setInterval(() => {
     slider.value = +slider.value + 1;
     draw();
-    if (+slider.value >= layers.length) { clearInterval(timer); timer = null; play.textContent = "Play"; }
+    if (+slider.value >= layers.length) stopPlay();
   }, 1000 / 60);
 };
 let queued = false;
@@ -182,7 +656,24 @@ function schedule() {
 slider.oninput = schedule;
 stack.onchange = schedule;
 addEventListener("resize", schedule);
-draw();
+document.addEventListener("keydown", (ev) => {
+  const tag = (ev.target && ev.target.tagName || "").toLowerCase();
+  if (tag === "input" && ev.target.type !== "range") return;
+  if (ev.key === " ") {
+    ev.preventDefault();
+    play.click();
+  } else if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
+    ev.preventDefault();
+    stopPlay();
+    const step = ev.shiftKey ? 10 : 1;
+    const next = +slider.value + (ev.key === "ArrowRight" ? step : -step);
+    slider.value = String(Math.min(Math.max(next, 1), layers.length));
+    draw();
+  }
+});
+
+applyTheme(initialTheme());
 })();
 </script>
+</body>
 </html>

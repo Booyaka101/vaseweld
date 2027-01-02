@@ -7,38 +7,47 @@
   <style>
     :root {
       color-scheme: light;
-      --bg: #f6f5f0;
+      --bg: #f8f8f9;
       --surface: #ffffff;
-      --surface-subtle: #eeece5;
-      --surface-hover: #e7e4dc;
-      --border: #dfddd4;
-      --border-strong: #c8c5b9;
-      --ink: #161614;
-      --ink-2: #5c5a54;
-      --ink-3: #838077;
-      --accent: #c24d2c;
-      --accent-hover: #a83f21;
-      --accent-soft: #f7e6e0;
-      --accent-ink: #7d2c15;
+      --surface-2: #ffffff;
+      --surface-subtle: #f1f1f3;
+      --surface-hover: #e8e8ec;
+      --border: rgba(15, 15, 20, 0.08);
+      --border-strong: rgba(15, 15, 20, 0.16);
+      --ink: #111113;
+      --ink-2: #52525b;
+      --ink-3: #71717a;
+      --accent: #d94e2a;
+      --accent-hover: #c2411f;
+      --accent-soft: rgba(217, 78, 42, 0.10);
+      --accent-ink: #9f3216;
       --on-accent: #ffffff;
-      --forest: #1f6f4a;
-      --forest-soft: #e4f2eb;
-      --forest-ink: #144a31;
-      --ochre: #a16207;
-      --ochre-soft: #f6edd6;
-      --ochre-ink: #6b4104;
-      --crimson: #b42318;
-      --crimson-soft: #fae7e5;
-      --crimson-ink: #7a1710;
-      --steel: #2a5d8a;
-      --steel-soft: #e6eff7;
-      --steel-ink: #1c3f5e;
-      --switch-off: #d3d0c5;
+      --forest: #15803d;
+      --forest-soft: rgba(21, 128, 61, 0.10);
+      --forest-ink: #14532d;
+      --ochre: #b45309;
+      --ochre-soft: rgba(180, 83, 9, 0.11);
+      --ochre-ink: #78350f;
+      --crimson: #dc2626;
+      --crimson-soft: rgba(220, 38, 38, 0.10);
+      --crimson-ink: #991b1b;
+      --steel: #0369a1;
+      --steel-soft: rgba(3, 105, 161, 0.10);
+      --steel-ink: #0c4a6e;
+      --pause: #52525b;
+      --pause-soft: #f1f1f3;
+      --pause-ink: #27272a;
+      --switch-off: #d4d4d8;
       --switch-thumb: #ffffff;
-      --dot-grid: rgba(22, 22, 20, 0.075);
-      --scrim: rgba(22, 22, 20, 0.34);
-      --radius-sm: 4px;
-      --radius: 6px;
+      --dot-grid: rgba(15, 15, 20, 0.06);
+      --grid-line: rgba(15, 15, 20, 0.055);
+      --grid-axis: rgba(15, 15, 20, 0.14);
+      --scrim: rgba(15, 15, 20, 0.34);
+      --shadow-sm: 0 1px 2px rgba(15, 15, 20, 0.05);
+      --shadow-md: 0 10px 28px rgba(15, 15, 20, 0.10);
+      --radius-sm: 6px;
+      --radius: 10px;
+      --radius-lg: 12px;
       --topbar-h: 46px;
       --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -48,71 +57,87 @@
     @media (prefers-color-scheme: dark) {
       :root:not([data-theme="light"]) {
         color-scheme: dark;
-        --bg: #111110;
-        --surface: #181816;
-        --surface-subtle: #22221f;
-        --surface-hover: #2a2925;
-        --border: #2c2b27;
-        --border-strong: #3d3b35;
-        --ink: #efede8;
-        --ink-2: #9a968c;
-        --ink-3: #6e6b63;
-        --accent: #e06c47;
-        --accent-hover: #ec7f5b;
-        --accent-soft: #2e1d17;
-        --accent-ink: #f7c4b3;
-        --on-accent: #111110;
-        --forest: #4eb882;
-        --forest-soft: #162a20;
-        --forest-ink: #b5e4cb;
-        --ochre: #e0a93b;
-        --ochre-soft: #2c2313;
-        --ochre-ink: #f3d9a1;
-        --crimson: #ea635b;
-        --crimson-soft: #301918;
-        --crimson-ink: #f9c0bc;
-        --steel: #6aa6d8;
-        --steel-soft: #182430;
-        --steel-ink: #c3ddf4;
-        --switch-off: #35342f;
-        --switch-thumb: #efede8;
-        --dot-grid: rgba(239, 237, 232, 0.07);
+        --bg: #0c0c0d;
+        --surface: #131315;
+        --surface-2: #1a1a1d;
+        --surface-subtle: #1f1f23;
+        --surface-hover: #27272c;
+        --border: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.15);
+        --ink: #f4f4f6;
+        --ink-2: #a1a1aa;
+        --ink-3: #7c7c86;
+        --accent: #f06a43;
+        --accent-hover: #f5805d;
+        --accent-soft: rgba(240, 106, 67, 0.14);
+        --accent-ink: #ffb39b;
+        --on-accent: #0c0c0d;
+        --forest: #34d399;
+        --forest-soft: rgba(52, 211, 153, 0.13);
+        --forest-ink: #a7f3d0;
+        --ochre: #fbbf24;
+        --ochre-soft: rgba(251, 191, 36, 0.14);
+        --ochre-ink: #fde68a;
+        --crimson: #f87171;
+        --crimson-soft: rgba(248, 113, 113, 0.14);
+        --crimson-ink: #fecaca;
+        --steel: #60a5fa;
+        --steel-soft: rgba(96, 165, 250, 0.14);
+        --steel-ink: #bfdbfe;
+        --pause: #a1a1aa;
+        --pause-soft: #1f1f23;
+        --pause-ink: #d4d4d8;
+        --switch-off: #323238;
+        --switch-thumb: #f4f4f6;
+        --dot-grid: rgba(255, 255, 255, 0.06);
+        --grid-line: rgba(255, 255, 255, 0.05);
+        --grid-axis: rgba(255, 255, 255, 0.14);
         --scrim: rgba(0, 0, 0, 0.56);
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+        --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.50);
       }
     }
 
     html[data-theme="dark"] {
       color-scheme: dark;
-      --bg: #111110;
-      --surface: #181816;
-      --surface-subtle: #22221f;
-      --surface-hover: #2a2925;
-      --border: #2c2b27;
-      --border-strong: #3d3b35;
-      --ink: #efede8;
-      --ink-2: #9a968c;
-      --ink-3: #6e6b63;
-      --accent: #e06c47;
-      --accent-hover: #ec7f5b;
-      --accent-soft: #2e1d17;
-      --accent-ink: #f7c4b3;
-      --on-accent: #111110;
-      --forest: #4eb882;
-      --forest-soft: #162a20;
-      --forest-ink: #b5e4cb;
-      --ochre: #e0a93b;
-      --ochre-soft: #2c2313;
-      --ochre-ink: #f3d9a1;
-      --crimson: #ea635b;
-      --crimson-soft: #301918;
-      --crimson-ink: #f9c0bc;
-      --steel: #6aa6d8;
-      --steel-soft: #182430;
-      --steel-ink: #c3ddf4;
-      --switch-off: #35342f;
-      --switch-thumb: #efede8;
-      --dot-grid: rgba(239, 237, 232, 0.07);
+      --bg: #0c0c0d;
+      --surface: #131315;
+      --surface-2: #1a1a1d;
+      --surface-subtle: #1f1f23;
+      --surface-hover: #27272c;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --ink: #f4f4f6;
+      --ink-2: #a1a1aa;
+      --ink-3: #7c7c86;
+      --accent: #f06a43;
+      --accent-hover: #f5805d;
+      --accent-soft: rgba(240, 106, 67, 0.14);
+      --accent-ink: #ffb39b;
+      --on-accent: #0c0c0d;
+      --forest: #34d399;
+      --forest-soft: rgba(52, 211, 153, 0.13);
+      --forest-ink: #a7f3d0;
+      --ochre: #fbbf24;
+      --ochre-soft: rgba(251, 191, 36, 0.14);
+      --ochre-ink: #fde68a;
+      --crimson: #f87171;
+      --crimson-soft: rgba(248, 113, 113, 0.14);
+      --crimson-ink: #fecaca;
+      --steel: #60a5fa;
+      --steel-soft: rgba(96, 165, 250, 0.14);
+      --steel-ink: #bfdbfe;
+      --pause: #a1a1aa;
+      --pause-soft: #1f1f23;
+      --pause-ink: #d4d4d8;
+      --switch-off: #323238;
+      --switch-thumb: #f4f4f6;
+      --dot-grid: rgba(255, 255, 255, 0.06);
+      --grid-line: rgba(255, 255, 255, 0.05);
+      --grid-axis: rgba(255, 255, 255, 0.14);
       --scrim: rgba(0, 0, 0, 0.56);
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+      --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.50);
     }
 
     * { box-sizing: border-box; }
@@ -127,6 +152,7 @@
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .hidden { display: none !important; }
     .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    html[data-embed="1"] [data-hide-embed] { display: none !important; }
 
     .studio-shell {
       display: grid;
@@ -164,9 +190,10 @@
       position: relative; border: 0; background: transparent; color: var(--ink-2);
       padding: 0 16px; height: 100%; display: inline-flex; align-items: center;
       font-size: 13px; font-weight: 600; letter-spacing: -0.01em; cursor: pointer; white-space: nowrap;
+      transition: color 0.12s ease, background 0.12s ease;
     }
     .mode-tab:hover { color: var(--ink); background: var(--surface-subtle); }
-    .mode-tab.active { color: var(--ink); border-bottom: 2px solid var(--accent); margin-bottom: -1px; }
+    .mode-tab.active { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); }
     .topbar-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
     .telemetry-btn {
       display: inline-flex; align-items: center; padding: 0; height: 28px;
@@ -189,6 +216,7 @@
       border-radius: var(--radius-sm); background: var(--surface); color: var(--ink-2);
       display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
       font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+      transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
     }
     .icon-btn:hover { color: var(--ink); border-color: var(--border-strong); background: var(--surface-subtle); }
 
@@ -225,6 +253,7 @@
       border: 1px dashed var(--border-strong); border-radius: var(--radius);
       background: var(--bg); padding: 11px 12px; display: flex; flex-direction: column;
       gap: 4px; cursor: pointer; text-align: left; width: 100%;
+      transition: border-color 0.12s ease, background 0.12s ease;
     }
     .drop-zone:hover, .drop-zone.drag-over { border-color: var(--accent); background: var(--accent-soft); }
     .drop-zone.has-file { border-style: solid; border-color: var(--border-strong); background: var(--surface-subtle); }
@@ -281,8 +310,9 @@
     }
     .seg-opt {
       border: 1px solid transparent; background: transparent; color: var(--ink-2);
-      padding: 5px 6px; border-radius: 3px; font-size: 11px; font-weight: 600;
+      padding: 5px 6px; border-radius: 4px; font-size: 11px; font-weight: 600;
       cursor: pointer; text-align: center; white-space: nowrap;
+      transition: background 0.1s ease, color 0.1s ease, border-color 0.1s ease;
     }
     .seg-opt:hover { color: var(--ink); }
     .seg-opt.active { background: var(--surface); color: var(--ink); border-color: var(--border-strong); }
@@ -359,8 +389,10 @@
       padding: 4px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
       background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 600;
       text-decoration: none; cursor: pointer; white-space: nowrap;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
     .bar-btn:hover:not(:disabled) { background: var(--surface-subtle); border-color: var(--ink-3); }
+    .bar-btn.is-active { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
     .bar-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
     .bar-btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
     .bar-btn:disabled {
@@ -379,21 +411,31 @@
       background-image: radial-gradient(circle, var(--dot-grid) 1px, transparent 1px);
       background-size: 24px 24px;
     }
-    .idle-wrap { width: 100%; max-width: 720px; display: flex; flex-direction: column; gap: 22px; }
+    .idle-wrap { width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 20px; }
+    .idle-hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) 188px; gap: 24px; align-items: center; }
     .idle-eyebrow {
       font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
       letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent);
     }
     .idle-hero h1 {
-      margin: 7px 0 9px; font-size: clamp(1.45rem, 2.2vw, 1.95rem); font-weight: 650;
-      letter-spacing: -0.03em; line-height: 1.15; max-width: 30ch;
+      margin: 7px 0 9px; font-size: clamp(1.45rem, 2.2vw, 1.92rem); font-weight: 650;
+      letter-spacing: -0.03em; line-height: 1.15; max-width: 28ch;
     }
-    .idle-hero p { margin: 0; font-size: 14px; color: var(--ink-2); max-width: 60ch; }
+    .idle-hero p { margin: 0; font-size: 14px; color: var(--ink-2); max-width: 56ch; }
+    .hero-diagram {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow-sm);
+      padding: 12px 10px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    .hero-diagram-cap {
+      font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.06em;
+      text-transform: uppercase; color: var(--ink-3);
+    }
     .idle-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
     .pipe-strip {
       display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
       border: 1px solid var(--border); border-radius: var(--radius);
-      background: var(--surface); overflow: hidden;
+      background: var(--surface-2); box-shadow: var(--shadow-sm); overflow: hidden;
     }
     .pipe-node { padding: 12px 13px; display: flex; flex-direction: column; gap: 3px; }
     .pipe-node + .pipe-node { border-left: 1px solid var(--border); }
@@ -454,8 +496,8 @@
 
     .canvas-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr); gap: 12px; }
     .canvas-panel {
-      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius);
+      box-shadow: var(--shadow-sm); padding: 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0;
     }
     .canvas-panel canvas {
       display: block; width: 100%; height: auto; background: var(--bg);
@@ -465,19 +507,39 @@
     .cv-side { aspect-ratio: 3 / 4; max-height: 430px; }
     .canvas-cap {
       display: flex; justify-content: space-between; align-items: center;
-      font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.06em;
+      font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 10.5px; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.06em;
     }
 
-    .scrubber-bar {
-      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-      padding: 9px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    .scrubber-card {
+      display: flex; flex-direction: column; gap: 8px;
+      padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow-sm);
     }
-    .scrubber-bar input[type="range"] { flex: 1 1 180px; min-width: 0; accent-color: var(--accent); }
-    .readout { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12px; min-width: 195px; color: var(--ink); }
-    .cut-jumps { display: flex; gap: 6px; flex-wrap: wrap; }
+    .section-strip {
+      position: relative; height: 6px; border-radius: 999px;
+      background: var(--surface-subtle); overflow: hidden; display: flex;
+    }
+    .sec-band { height: 100%; }
+    .sec-band-normal { background: var(--steel); opacity: 0.72; }
+    .sec-band-vase { background: var(--accent); opacity: 0.88; }
+    .seam-tick {
+      position: absolute; top: -1px; bottom: -1px; width: 2px;
+      background: var(--ink); transform: translateX(-1px); cursor: pointer; border: 0; padding: 0;
+    }
+    .scrubber-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .scrubber-bar input[type="range"] { flex: 1 1 180px; min-width: 0; accent-color: var(--accent); cursor: pointer; }
+    .readout-wrap { display: inline-flex; align-items: center; gap: 7px; min-width: 190px; }
+    .readout { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+    .seam-pill {
+      display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 4px;
+      background: var(--accent-soft); color: var(--accent-ink);
+      font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    }
+    .cut-jumps { display: flex; gap: 5px; flex-wrap: wrap; }
 
     .log-box {
-      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden;
     }
     .log-head {
       padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface-subtle);
@@ -497,7 +559,10 @@
     .samples-wrap { max-width: 820px; width: 100%; margin: 0 auto; padding: 26px 20px; display: flex; flex-direction: column; gap: 16px; }
     .samples-head h2 { margin: 0 0 4px; font-size: 18px; letter-spacing: -0.02em; }
     .samples-head p { margin: 0; color: var(--ink-2); font-size: 13.5px; }
-    .sample-ledger { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+    .sample-ledger {
+      border: 1px solid var(--border); border-radius: var(--radius);
+      background: var(--surface-2); box-shadow: var(--shadow-sm); overflow: hidden;
+    }
     .sample-row {
       display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center;
       padding: 13px 15px; border-bottom: 1px solid var(--border); border-left: 3px solid var(--forest);
@@ -509,9 +574,9 @@
     .sample-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
     .shortcuts-popover {
-      position: fixed; right: 14px; top: 54px; width: 290px;
-      background: var(--surface); border: 1px solid var(--border-strong);
-      border-radius: var(--radius); padding: 12px 14px; z-index: 55;
+      position: fixed; right: 14px; top: 54px; width: 296px;
+      background: var(--surface-2); border: 1px solid var(--border-strong);
+      border-radius: var(--radius); box-shadow: var(--shadow-md); padding: 12px 14px; z-index: 55;
     }
     .shortcuts-popover h2 {
       margin: 0 0 8px; padding-bottom: 7px; border-bottom: 1px solid var(--border);
@@ -534,6 +599,8 @@
       .control-rail { border-right: 0; border-bottom: 1px solid var(--border); }
       .rail-scroll, .stage-scroll, .studio-stage, .stage-view { overflow: visible; }
       .canvas-grid { grid-template-columns: 1fr; }
+      .idle-hero-grid { grid-template-columns: 1fr; }
+      .hero-diagram { display: none; }
       .pipe-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .spec-table { grid-template-columns: 1fr; }
       .spec-cell { padding-left: 0; }
@@ -544,7 +611,7 @@
 </head>
 <body>
   <div class="studio-shell">
-    <header class="topbar">
+    <header class="topbar" data-hide-embed>
       <div class="topbar-left">
         <svg class="brand-mark" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <rect x="0.75" y="0.75" width="14.5" height="14.5" rx="2" stroke="currentColor" stroke-width="1.25"/>
@@ -586,6 +653,8 @@
     <div class="shortcuts-popover hidden" id="shortcuts-popover" role="dialog" aria-label="Keyboard shortcuts">
       <h2>Keyboard Shortcuts <button type="button" class="drop-clear" id="shortcuts-close" aria-label="Close">Esc</button></h2>
       <div class="shortcut-row"><span>Weld slices</span><kbd>Ctrl+Enter</kbd></div>
+      <div class="shortcut-row"><span>Play / pause preview</span><kbd>Space</kbd></div>
+      <div class="shortcut-row"><span>Step 1 layer (10 w/ Shift)</span><kbd>&larr; / &rarr;</kbd></div>
       <div class="shortcut-row"><span>Toggle shortcuts</span><kbd>?</kbd></div>
       <div class="shortcut-row"><span>Close popover</span><kbd>Esc</kbd></div>
     </div>
@@ -749,10 +818,30 @@
       <section class="studio-stage">
         <div class="stage-view stage-idle stage-dots" id="weld-idle">
           <div class="idle-wrap">
-            <div class="idle-hero">
-              <div class="idle-eyebrow">Rust core · WebAssembly · Zero install</div>
-              <h1>Weld normal and spiral vase slices directly in your browser.</h1>
-              <p>Drop a normal slice and a spiral vase slice of the same plate (.gcode, .bgcode, or .gcode.3mf). Output always uses relative extrusion (M83) with matched retractions and seam flow ramps. Nothing leaves your machine.</p>
+            <div class="idle-hero-grid">
+              <div class="idle-hero">
+                <div class="idle-eyebrow">Rust core · WebAssembly · Zero install</div>
+                <h1>Weld normal and spiral vase slices directly in your browser.</h1>
+                <p>Drop a normal slice and a spiral vase slice of the same plate (.gcode, .bgcode, or .gcode.3mf). Output always uses relative extrusion (M83) with matched retractions and seam flow ramps. Nothing leaves your machine.</p>
+              </div>
+              <div class="hero-diagram" aria-hidden="true">
+                <svg width="156" height="118" viewBox="0 0 156 118" fill="none">
+                  <line x1="8" y1="36" x2="148" y2="36" stroke="var(--accent)" stroke-width="1" stroke-dasharray="3 3" opacity="0.7"/>
+                  <line x1="8" y1="86" x2="148" y2="86" stroke="var(--accent)" stroke-width="1" stroke-dasharray="3 3" opacity="0.7"/>
+                  <path d="M56 14 H100 L94 36 H62 Z" fill="var(--steel-soft)" stroke="var(--steel)" stroke-width="1.5" stroke-linejoin="round"/>
+                  <path d="M58 20 H98 M60 26 H96 M61 31 H95" stroke="var(--steel)" stroke-width="1" opacity="0.65"/>
+                  <path d="M62 36 C46 52, 46 70, 56 86 H100 C110 70, 110 52, 94 36 Z" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" stroke-linejoin="round"/>
+                  <path d="M56 44 C70 40, 86 48, 98 44 M50 56 C68 51, 88 61, 105 56 M50 68 C68 63, 88 73, 105 68 M54 79 C70 75, 86 83, 101 79" stroke="var(--accent)" stroke-width="1.1" stroke-linecap="round"/>
+                  <path d="M56 86 H100 L104 106 H52 Z" fill="var(--steel-soft)" stroke="var(--steel)" stroke-width="1.5" stroke-linejoin="round"/>
+                  <path d="M55 92 H101 M54 97 H102 M53 102 H103" stroke="var(--steel)" stroke-width="1" opacity="0.65"/>
+                  <text x="114" y="33" fill="var(--accent)" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700">Z=30.2</text>
+                  <text x="114" y="83" fill="var(--accent)" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700">Z=6.2</text>
+                  <text x="8" y="27" fill="var(--steel)" font-family="ui-monospace,monospace" font-size="8" font-weight="600">LID</text>
+                  <text x="8" y="63" fill="var(--accent)" font-family="ui-monospace,monospace" font-size="8" font-weight="600">VASE</text>
+                  <text x="8" y="99" fill="var(--steel)" font-family="ui-monospace,monospace" font-size="8" font-weight="600">BASE</text>
+                </svg>
+                <span class="hero-diagram-cap">M83 Seam Schematic</span>
+              </div>
             </div>
             <div class="idle-actions">
               <button type="button" class="bar-btn bar-btn-primary" id="hero-sample-btn">Load sample vase</button>
@@ -820,25 +909,34 @@
             <div class="canvas-grid">
               <div class="canvas-panel">
                 <canvas id="weld-top" class="cv-top" width="520" height="520"></canvas>
-                <div class="canvas-cap"><span>From above</span><span>bead width scaled</span></div>
+                <div class="canvas-cap"><span>Top view (XY)</span><span id="weld-cap-xy">bead width scaled</span></div>
               </div>
               <div class="canvas-panel">
                 <canvas id="weld-side" class="cv-side" width="380" height="520"></canvas>
-                <div class="canvas-cap"><span>From the front</span><span>cumulative Z</span></div>
+                <div class="canvas-cap"><span>Front view (XZ)</span><span id="weld-cap-z">cumulative Z</span></div>
               </div>
             </div>
-            <div class="scrubber-bar">
-              <button type="button" class="bar-btn" id="weld-play">Play</button>
-              <input type="range" id="weld-slider" min="1" value="1" aria-label="Layer preview slider">
-              <span class="readout" id="weld-readout"></span>
-              <div class="cut-jumps" id="weld-cut-jumps"></div>
-              <label class="toggle-chip">
-                <span class="sw-control sw-compact">
-                  <input type="checkbox" class="sw-input" id="weld-stack">
-                  <span class="sw-track"><span class="sw-thumb"></span></span>
-                </span>
-                <span>Stack top</span>
-              </label>
+            <div class="scrubber-card">
+              <div class="section-strip" id="weld-section-strip" aria-hidden="true"></div>
+              <div class="scrubber-bar">
+                <button type="button" class="bar-btn" id="weld-play">
+                  <svg id="weld-play-icon" width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M3 1.75L10 6l-7 4.25z"/></svg>
+                  <span id="weld-play-label">Play</span>
+                </button>
+                <input type="range" id="weld-slider" min="1" value="1" aria-label="Layer preview slider">
+                <div class="readout-wrap">
+                  <span class="readout" id="weld-readout"></span>
+                  <span class="seam-pill hidden" id="weld-seam-pill">Seam</span>
+                </div>
+                <div class="cut-jumps" id="weld-cut-jumps"></div>
+                <label class="toggle-chip">
+                  <span class="sw-control sw-compact">
+                    <input type="checkbox" class="sw-input" id="weld-stack">
+                    <span class="sw-track"><span class="sw-thumb"></span></span>
+                  </span>
+                  <span>Stack top</span>
+                </label>
+              </div>
             </div>
             <div class="log-box">
               <div class="log-head">Plan &amp; Check Report</div>
@@ -904,25 +1002,34 @@
             <div class="canvas-grid">
               <div class="canvas-panel">
                 <canvas id="check-top" class="cv-top" width="520" height="520"></canvas>
-                <div class="canvas-cap"><span>From above</span><span>bead width scaled</span></div>
+                <div class="canvas-cap"><span>Top view (XY)</span><span id="check-cap-xy">bead width scaled</span></div>
               </div>
               <div class="canvas-panel">
                 <canvas id="check-side" class="cv-side" width="380" height="520"></canvas>
-                <div class="canvas-cap"><span>From the front</span><span>cumulative Z</span></div>
+                <div class="canvas-cap"><span>Front view (XZ)</span><span id="check-cap-z">cumulative Z</span></div>
               </div>
             </div>
-            <div class="scrubber-bar">
-              <button type="button" class="bar-btn" id="check-play">Play</button>
-              <input type="range" id="check-slider" min="1" value="1" aria-label="Check layer preview slider">
-              <span class="readout" id="check-readout"></span>
-              <div class="cut-jumps" id="check-cut-jumps"></div>
-              <label class="toggle-chip">
-                <span class="sw-control sw-compact">
-                  <input type="checkbox" class="sw-input" id="check-stack">
-                  <span class="sw-track"><span class="sw-thumb"></span></span>
-                </span>
-                <span>Stack top</span>
-              </label>
+            <div class="scrubber-card">
+              <div class="section-strip" id="check-section-strip" aria-hidden="true"></div>
+              <div class="scrubber-bar">
+                <button type="button" class="bar-btn" id="check-play">
+                  <svg id="check-play-icon" width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M3 1.75L10 6l-7 4.25z"/></svg>
+                  <span id="check-play-label">Play</span>
+                </button>
+                <input type="range" id="check-slider" min="1" value="1" aria-label="Check layer preview slider">
+                <div class="readout-wrap">
+                  <span class="readout" id="check-readout"></span>
+                  <span class="seam-pill hidden" id="check-seam-pill">Seam</span>
+                </div>
+                <div class="cut-jumps" id="check-cut-jumps"></div>
+                <label class="toggle-chip">
+                  <span class="sw-control sw-compact">
+                    <input type="checkbox" class="sw-input" id="check-stack">
+                    <span class="sw-track"><span class="sw-thumb"></span></span>
+                  </span>
+                  <span>Stack top</span>
+                </label>
+              </div>
             </div>
             <div class="log-box">
               <div class="log-head">Check Results</div>
@@ -1027,10 +1134,22 @@
     function themeColors() {
       const cs = getComputedStyle(document.documentElement);
       return {
-        normal: cs.getPropertyValue("--steel").trim() || "#2a5d8a",
-        vase: cs.getPropertyValue("--accent").trim() || "#c24d2c"
+        normal: cs.getPropertyValue("--steel").trim() || "#0369a1",
+        vase: cs.getPropertyValue("--accent").trim() || "#d94e2a",
+        grid: cs.getPropertyValue("--grid-line").trim() || "rgba(15, 15, 20, 0.055)",
+        axis: cs.getPropertyValue("--grid-axis").trim() || "rgba(15, 15, 20, 0.14)"
       };
     }
+
+    if (new URLSearchParams(location.search).get("embed") === "1") {
+      document.documentElement.dataset.embed = "1";
+    }
+    window.addEventListener("message", (ev) => {
+      if (ev.origin !== window.location.origin) return;
+      if (ev.data && ev.data.type === "booyaka:theme" && (ev.data.theme === "light" || ev.data.theme === "dark")) {
+        applyTheme(ev.data.theme);
+      }
+    });
 
     function formatBytes(n) {
       if (n >= 1048576) return (n / 1048576).toFixed(2) + " MB";
@@ -1066,13 +1185,26 @@
       const sideCanvas = $(prefix + "-side");
       const slider = $(prefix + "-slider");
       const readout = $(prefix + "-readout");
+      const seamPill = $(prefix + "-seam-pill");
       const playBtn = $(prefix + "-play");
+      const playLabel = $(prefix + "-play-label");
+      const playIcon = $(prefix + "-play-icon");
       const stack = $(prefix + "-stack");
       const jumps = $(prefix + "-cut-jumps");
+      const strip = $(prefix + "-section-strip");
+      const capXY = $(prefix + "-cap-xy");
+      const capZ = $(prefix + "-cap-z");
       let data = null;
       let cutSet = new Set();
       let timer = null;
       let queued = false;
+
+      function setPlayUI(playing) {
+        playLabel.textContent = playing ? "Pause" : "Play";
+        playIcon.innerHTML = playing
+          ? '<rect x="2.5" y="2" width="2.5" height="8" rx="0.5"/><rect x="7" y="2" width="2.5" height="8" rx="0.5"/>'
+          : '<path d="M3 1.75L10 6l-7 4.25z"/>';
+      }
 
       function fit(canvas, w, h) {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1083,11 +1215,36 @@
         canvas.height = Math.max(1, Math.round(height * dpr));
         const ctx = canvas.getContext("2d");
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const pad = 14;
+        const pad = 18;
         const safeW = Math.max(w, 0.001);
         const safeH = Math.max(h, 0.001);
         const scale = Math.min((width - 2 * pad) / safeW, (height - 2 * pad) / safeH);
         return { ctx, scale, width, height };
+      }
+
+      function drawGrid(ctx, width, height, colGrid, colAxis) {
+        const step = 28;
+        ctx.save();
+        ctx.strokeStyle = colGrid;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = step; x < width; x += step) {
+          ctx.moveTo(x + 0.5, 0);
+          ctx.lineTo(x + 0.5, height);
+        }
+        for (let y = step; y < height; y += step) {
+          ctx.moveTo(0, y + 0.5);
+          ctx.lineTo(width, y + 0.5);
+        }
+        ctx.stroke();
+        ctx.strokeStyle = colAxis;
+        ctx.beginPath();
+        ctx.moveTo(width / 2, 0);
+        ctx.lineTo(width / 2, height);
+        ctx.moveTo(0, height / 2);
+        ctx.lineTo(width, height / 2);
+        ctx.stroke();
+        ctx.restore();
       }
 
       function strokePts(ctx, pts, project) {
@@ -1110,13 +1267,17 @@
         const maxZ = layers[layers.length - 1].z;
         const upto = Math.min(Math.max(+slider.value || 1, 1), layers.length);
         const z = layers[upto - 1].z;
-        readout.textContent = "layer " + upto + "/" + layers.length + " · Z " + z.toFixed(2) + " mm" +
-          (cutSet.has(upto) ? " · seam" : "");
+        readout.textContent = "L" + upto + "/" + layers.length + " · Z " + z.toFixed(2) + " mm";
+        seamPill.classList.toggle("hidden", !cutSet.has(upto));
+        for (const btn of jumps.querySelectorAll("[data-cut]")) {
+          btn.classList.toggle("is-active", Number(btn.dataset.cut) === upto);
+        }
 
         const w = maxX - minX;
         const h = maxY - minY;
         const a = fit(topCanvas, w, h);
         a.ctx.clearRect(0, 0, a.width, a.height);
+        drawGrid(a.ctx, a.width, a.height, colours.grid, colours.axis);
         const ox = (a.width - w * a.scale) / 2;
         const oy = (a.height - h * a.scale) / 2;
         const toTop = (x, y) => [ox + (x - minX) * a.scale, a.height - oy - (y - minY) * a.scale];
@@ -1124,9 +1285,31 @@
         const zSpan = Math.max(maxZ - minZ, 0.001);
         const b = fit(sideCanvas, w, zSpan);
         b.ctx.clearRect(0, 0, b.width, b.height);
+        drawGrid(b.ctx, b.width, b.height, colours.grid, colours.axis);
         const sx = (b.width - w * b.scale) / 2;
         const sy = (b.height - zSpan * b.scale) / 2;
         const toSide = (x, zz) => [sx + (x - minX) * b.scale, b.height - sy - (zz - minZ) * b.scale];
+
+        if (cutSet.size) {
+          b.ctx.save();
+          b.ctx.strokeStyle = colours.vase;
+          b.ctx.lineWidth = 1;
+          b.ctx.setLineDash([4, 4]);
+          b.ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+          b.ctx.fillStyle = colours.vase;
+          for (const cutLayer of (data.cuts || [])) {
+            const cz = layers[Math.min(cutLayer, layers.length) - 1].z;
+            const py = Math.round(toSide(minX, cz)[1]) + 0.5;
+            b.ctx.globalAlpha = 0.55;
+            b.ctx.beginPath();
+            b.ctx.moveTo(0, py);
+            b.ctx.lineTo(b.width, py);
+            b.ctx.stroke();
+            b.ctx.globalAlpha = 0.9;
+            b.ctx.fillText("Z=" + cz.toFixed(2), 6, Math.max(11, py - 4));
+          }
+          b.ctx.restore();
+        }
 
         a.ctx.lineCap = b.ctx.lineCap = "round";
         a.ctx.lineJoin = b.ctx.lineJoin = "round";
@@ -1135,7 +1318,7 @@
         for (let i = 1; i <= upto; i++) {
           const layer = layers[i - 1];
           const col = roles[i - 1] === "vase" ? colours.vase : colours.normal;
-          b.ctx.globalAlpha = i === upto ? 1 : 0.35 + 0.65 * (i / upto);
+          b.ctx.globalAlpha = i === upto ? 1 : 0.32 + 0.68 * (i / upto);
           b.ctx.strokeStyle = col;
           for (const path of layer.paths) {
             b.ctx.lineWidth = Math.max(path.w * b.scale, 0.6);
@@ -1168,14 +1351,14 @@
         if (timer) {
           clearInterval(timer);
           timer = null;
-          playBtn.textContent = "Play";
+          setPlayUI(false);
         }
       }
 
       playBtn.onclick = () => {
         if (!data) return;
         if (timer) { stopPlay(); return; }
-        playBtn.textContent = "Pause";
+        setPlayUI(true);
         if (+slider.value >= data.layers.length) slider.value = 1;
         timer = setInterval(() => {
           slider.value = +slider.value + 1;
@@ -1194,17 +1377,66 @@
           cutSet = new Set(preview.cuts || []);
           slider.max = String(preview.layers.length);
           slider.value = String(cutSet.size ? Math.min(...preview.cuts) : preview.layers.length);
+
+          const [minX, minY, maxX, maxY] = preview.bounds;
+          const spanX = Math.max(maxX - minX, 0);
+          const spanY = Math.max(maxY - minY, 0);
+          const spanZ = preview.layers.length
+            ? Math.max(preview.layers[preview.layers.length - 1].z - preview.layers[0].z, 0)
+            : 0;
+          capXY.textContent = spanX.toFixed(1) + " x " + spanY.toFixed(1) + " mm";
+          capZ.textContent = spanX.toFixed(1) + " x " + spanZ.toFixed(1) + " mm";
+
+          strip.textContent = "";
+          if (preview.layers.length) {
+            const roles = preview.roles;
+            let i = 0;
+            while (i < roles.length) {
+              const r = roles[i];
+              let j = i + 1;
+              while (j < roles.length && roles[j] === r) j++;
+              const band = document.createElement("div");
+              band.className = "sec-band " + (r === "vase" ? "sec-band-vase" : "sec-band-normal");
+              band.style.width = (((j - i) / roles.length) * 100).toFixed(3) + "%";
+              strip.appendChild(band);
+              i = j;
+            }
+            for (const cutLayer of (preview.cuts || [])) {
+              const tick = document.createElement("button");
+              tick.type = "button";
+              tick.className = "seam-tick";
+              tick.style.left = (((cutLayer - 1) / Math.max(preview.layers.length - 1, 1)) * 100).toFixed(3) + "%";
+              tick.title = "Seam at layer " + cutLayer;
+              tick.onclick = () => { stopPlay(); slider.value = String(cutLayer); draw(); };
+              strip.appendChild(tick);
+            }
+          }
+
           jumps.textContent = "";
           for (const cutLayer of (preview.cuts || [])) {
             const btn = document.createElement("button");
             btn.type = "button";
             btn.className = "bar-btn mono";
+            btn.dataset.cut = String(cutLayer);
             btn.textContent = "L" + cutLayer;
             btn.title = "Jump to seam at layer " + cutLayer;
             btn.onclick = () => { stopPlay(); slider.value = String(cutLayer); draw(); };
             jumps.appendChild(btn);
           }
           requestAnimationFrame(draw);
+        },
+        step(delta) {
+          if (!data || !data.layers.length) return;
+          stopPlay();
+          const next = +slider.value + delta;
+          slider.value = String(Math.min(Math.max(next, 1), data.layers.length));
+          draw();
+        },
+        togglePlay() {
+          if (data && data.layers.length) playBtn.click();
+        },
+        hasData() {
+          return Boolean(data && data.layers.length);
         },
         redraw: schedule
       };
@@ -1845,7 +2077,13 @@
 
     document.addEventListener("keydown", (ev) => {
       const tag = (ev.target && ev.target.tagName || "").toLowerCase();
-      const typing = tag === "input" || tag === "textarea" || tag === "select";
+      const isRange = tag === "input" && ev.target.type === "range";
+      const typing = (tag === "input" && !isRange) || tag === "textarea" || tag === "select";
+      const activePreview = !$("tab-weld").classList.contains("hidden")
+        ? weldPreview
+        : !$("tab-check").classList.contains("hidden")
+          ? checkPreview
+          : null;
       if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
         if (!$("weld-btn").disabled && !$("tab-weld").classList.contains("hidden")) {
           ev.preventDefault();
@@ -1856,6 +2094,13 @@
       } else if (ev.key === "?" && !typing) {
         ev.preventDefault();
         toggleShortcuts();
+      } else if (ev.key === " " && !typing && activePreview && activePreview.hasData()) {
+        ev.preventDefault();
+        activePreview.togglePlay();
+      } else if ((ev.key === "ArrowLeft" || ev.key === "ArrowRight") && !typing && activePreview && activePreview.hasData()) {
+        ev.preventDefault();
+        const step = ev.shiftKey ? 10 : 1;
+        activePreview.step(ev.key === "ArrowRight" ? step : -step);
       }
     });
 
