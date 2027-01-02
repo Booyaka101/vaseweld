@@ -1,12 +1,23 @@
 # PROGRESS
 
-vaseweld 2.2.0:
+vaseweld 2.3.0:
 Download the native binary from
-[the release](https://github.com/Booyaka101/vaseweld/releases/tag/v2.2.0) (Windows, Linux, macOS),
+[the release](https://github.com/Booyaka101/vaseweld/releases/tag/v2.3.0) (Windows, Linux, macOS),
 or `cargo install --git https://github.com/Booyaka101/vaseweld`. Legacy Python `1.9.1` stays
 frozen on PyPI (`pip install vaseweld==1.9.1`). Demo at https://booyaka101.github.io/vaseweld/.
 Announced on
 [PrusaSlicer #3204](https://github.com/prusa3d/PrusaSlicer/issues/3204#issuecomment-5551899954).
+
+## 2.3.0
+
+- Upgraded `docs/demo/index.html`, `src/preview_template.html`, `src/preview.rs`, and `sim/demo.py`
+  to the Booyaka v3 design system (Pure Paper light / Crisp Obsidian dark, Signal Terracotta accent,
+  Steel normal paths, translucent 1px borders, subtle elevation).
+- Added proportional section strips with clickable seam ticks, dashed horizontal Z-seam markers,
+  idle schematic diagram, metric ledgers, and keyboard playback/stepping (`Space`, Left/Right,
+  Shift+arrow).
+- Added `booyaka:theme` persistence, same-origin `postMessage` sync, `?embed=1` chrome suppression,
+  and `html.escape` on `sim/demo.py` sample cards.
 
 ## 2.2.0
 
